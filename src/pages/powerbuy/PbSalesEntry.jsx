@@ -4,7 +4,7 @@ import { savePbSale, updatePbSale, deletePbSale, getNextPbInvoiceNo, subscribeTo
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc } from 'firebase/firestore';
 import { useTenant } from '../../utils/TenantContext';
 import { LangContext } from '../../components/Layout';
-import { generateBuyerReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader } from '../../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl } from '../../utils/receiptCanvas';
 import WhatsAppIcon from '../../components/WhatsAppIcon';
 import { openWhatsAppDirect } from '../../utils/whatsappHelper';
 
@@ -493,9 +493,13 @@ const PbSalesEntry = () => {
         {(() => {
           const phones = getShopPhones(settings);
           const cellLbl = getCellLabel(lang);
-          if (!settings.name && !settings.type && !settings.address && phones.length === 0) return null;
+          const showEmblem = isMsvgTenant(settings);
+          if (!settings.name && !settings.type && !settings.address && phones.length === 0 && !showEmblem) return null;
           return (
-            <div style={{ border: '2px solid #000', padding: '15px', textAlign: 'center', marginBottom: '10px', position: 'relative' }}>
+            <div style={{ border: '2px solid #000', padding: showEmblem ? '15px 95px' : '15px', textAlign: 'center', marginBottom: '10px', position: 'relative', minHeight: showEmblem ? '115px' : undefined }}>
+              {showEmblem && (
+                <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '95px', width: 'auto', objectFit: 'contain' }} />
+              )}
               {settings.name && <h1 style={{ fontSize: '48px', fontWeight: '900', margin: '0 0 5px 0' }}>{settings.name}</h1>}
               {settings.type && <div style={{ fontSize: '20px', fontWeight: 'bold', textTransform: 'uppercase' }}>{settings.type}</div>}
               {settings.address && <div style={{ fontSize: '16px' }}>{settings.address}</div>}
