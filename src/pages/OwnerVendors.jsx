@@ -347,7 +347,7 @@ const OwnerVendors = () => {
                 <label style={LABEL_S}>Shop Name</label>
                 <input
                   type="text"
-                  placeholder="e.g. S.V.M Flower Stalls"
+                  placeholder="Enter shop name"
                   value={vendorForm.shop_name}
                   onChange={e => setVendorForm({ ...vendorForm, shop_name: e.target.value })}
                   style={INPUT_S}
@@ -371,7 +371,7 @@ const OwnerVendors = () => {
                   <label style={LABEL_S}>Location</label>
                   <input
                     type="text"
-                    placeholder="e.g. Tindivanam"
+                    placeholder="Enter location"
                     value={vendorForm.location}
                     onChange={e => setVendorForm({ ...vendorForm, location: e.target.value })}
                     style={INPUT_S}

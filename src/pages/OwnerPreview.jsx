@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { ArrowLeft, Download, Send, Printer, FileText } from 'lucide-react';
 import { subscribeToCollection } from '../utils/storage';
+import { useTenant } from '../utils/TenantContext';
+import { LangContext } from '../components/Layout';
+import { formatWhatsAppShopHeader, getShopPhones, getCellLabel } from '../utils/receiptCanvas';
 
 const displayDate = (iso) => {
   if (!iso || typeof iso !== 'string') return '---';
@@ -23,6 +26,9 @@ const formatCurrency = (amount) => {
 const OwnerPreview = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { lang } = useContext(LangContext);
+  const { tenantData } = useTenant();
+  const isTa = lang === 'ta';
   
   const type = searchParams.get('type'); // 'salesman' or 'vendor'
   const id = searchParams.get('id');
@@ -271,21 +277,22 @@ const OwnerPreview = () => {
     }
     
     // Build text summary
-    let summaryText = `🌹 *Poovanam Billing Statement* 🌹\n`;
-    summaryText += `*Statement For:* ${entityName}\n`;
-    summaryText += `*Period:* ${displayDate(fromDate)} to ${displayDate(toDate)}\n\n`;
-    summaryText += `• *Opening Balance:* ₹${statementData.openingBalance.toFixed(0)}\n`;
+    let summaryText = formatWhatsAppShopHeader(tenantData, lang);
+    summaryText += isTa ? `🌹 *கணக்கு அறிக்கை* 🌹\n` : `🌹 *Billing Statement* 🌹\n`;
+    summaryText += `*${isTa ? 'பெயர்' : 'Statement For'}:* ${entityName}\n`;
+    summaryText += `*${isTa ? 'கால அளவு' : 'Period'}:* ${displayDate(fromDate)} ${isTa ? 'முதல்' : 'to'} ${displayDate(toDate)}\n\n`;
+    summaryText += `• *${isTa ? 'ஆரம்ப நிலுவை' : 'Opening Balance'}:* ₹${statementData.openingBalance.toFixed(0)}\n`;
     
     if (type === 'salesman') {
-      summaryText += `• *Cash Received:* ₹${totals.totalIn.toFixed(0)}\n`;
-      summaryText += `• *Payments/Transfers:* ₹${totals.totalOut.toFixed(0)}\n`;
+      summaryText += `• *${isTa ? 'பெற்ற பணம்' : 'Cash Received'}:* ₹${totals.totalIn.toFixed(0)}\n`;
+      summaryText += `• *${isTa ? 'செலுத்தியது / மாற்றம்' : 'Payments/Transfers'}:* ₹${totals.totalOut.toFixed(0)}\n`;
     } else {
-      summaryText += `• *Total Purchases:* ₹${totals.totalIn.toFixed(0)}\n`;
-      summaryText += `• *Payments Made:* ₹${totals.totalOut.toFixed(0)}\n`;
+      summaryText += `• *${isTa ? 'மொத்த கொள்முதல்' : 'Total Purchases'}:* ₹${totals.totalIn.toFixed(0)}\n`;
+      summaryText += `• *${isTa ? 'செலுத்திய தொகை' : 'Payments Made'}:* ₹${totals.totalOut.toFixed(0)}\n`;
     }
     
-    summaryText += `• *Closing Owed Balance:* ₹${statementData.closingBalance.toFixed(0)}\n\n`;
-    summaryText += `_Thank you for your business!_ 🌿`;
+    summaryText += `• *${isTa ? 'இறுதி நிலுவை' : 'Closing Owed Balance'}:* ₹${statementData.closingBalance.toFixed(0)}\n\n`;
+    summaryText += isTa ? `_நன்றி!_ 🌿` : `_Thank you for your business!_ 🌿`;
 
     const cleanMobile = mobileNumber.replace(/[^0-9]/g, '');
     const formattedMobile = cleanMobile.startsWith('91') && cleanMobile.length === 12 ? cleanMobile : `91${cleanMobile}`;
@@ -345,18 +352,29 @@ const OwnerPreview = () => {
         {/* Document Header */}
         <div className="flex justify-between items-start border-b border-slate-100 pb-6">
           <div className="flex flex-col">
-            <h2 className="text-3xl font-black text-slate-800 tracking-tight">POOVANAM MARKET</h2>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-              Premium Flower Merchant &bull; Tindivanam
-            </span>
+            {tenantData?.name && <h2 className="text-3xl font-black text-slate-800 tracking-tight">{tenantData.name}</h2>}
+            {(tenantData?.type || tenantData?.address) && (
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                {[tenantData?.type, tenantData?.address].filter(Boolean).join(' • ')}
+              </span>
+            )}
+            {(() => {
+              const phones = getShopPhones(tenantData);
+              if (phones.length === 0) return null;
+              return (
+                <span className="text-[11px] font-bold text-slate-500 mt-1">
+                  {phones.map(p => `${getCellLabel(lang)} : ${p}`).join('  |  ')}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex flex-col items-end text-right">
             <span className="text-xs bg-purple-50 text-purple-700 font-extrabold px-3.5 py-1.5 rounded-full border border-purple-100 uppercase">
-              {type === 'salesman' ? 'Salesman Ledger' : 'Vendor Statement'}
+              {type === 'salesman' ? (isTa ? 'விற்பனையாளர் பேரேடு' : 'Salesman Ledger') : (isTa ? 'வியாபாரி அறிக்கை' : 'Vendor Statement')}
             </span>
             <span className="text-[11px] font-bold text-slate-400 mt-2">
-              Generated: {new Date().toLocaleDateString('en-CA')}
+              {isTa ? 'தேதி:' : 'Generated:'} {new Date().toLocaleDateString('en-CA')}
             </span>
           </div>
         </div>
@@ -364,14 +382,14 @@ const OwnerPreview = () => {
         {/* Party Details */}
         <div className="grid grid-cols-2 gap-8 text-xs font-bold text-slate-600 bg-slate-50 border border-slate-100 rounded-2xl p-5">
           <div className="flex flex-col gap-1.5">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Statement Issued For:</span>
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{isTa ? 'அறிக்கை யாருக்கு:' : 'Statement Issued For:'}</span>
             <span className="text-sm font-black text-slate-800">{entityName}</span>
-            <span>Mobile: {mobileNumber || '---'}</span>
+            <span>{isTa ? 'தொலைபேசி:' : 'Mobile:'} {mobileNumber || '---'}</span>
           </div>
 
           <div className="flex flex-col gap-1.5 items-end text-right">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Statement Period Range:</span>
-            <span className="text-sm font-black text-slate-800">{displayDate(fromDate)} to {displayDate(toDate)}</span>
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{isTa ? 'கால அளவு:' : 'Statement Period Range:'}</span>
+            <span className="text-sm font-black text-slate-800">{displayDate(fromDate)} {isTa ? 'முதல்' : 'to'} {displayDate(toDate)}</span>
           </div>
         </div>
 
@@ -381,18 +399,18 @@ const OwnerPreview = () => {
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100 font-extrabold text-[10px] text-slate-400 uppercase tracking-wider">
-                  <th className="p-3.5">Date</th>
-                  <th className="p-3.5">Transaction Particulars</th>
-                  <th className="p-3.5 text-right">Total In (+)</th>
-                  <th className="p-3.5 text-right">Total Out (-)</th>
-                  <th className="p-3.5 text-right">Running Balance</th>
+                  <th className="p-3.5">{isTa ? 'தேதி' : 'Date'}</th>
+                  <th className="p-3.5">{isTa ? 'விபரம்' : 'Transaction Particulars'}</th>
+                  <th className="p-3.5 text-right">{isTa ? 'வரவு (+)' : 'Total In (+)'}</th>
+                  <th className="p-3.5 text-right">{isTa ? 'செலவு (-)' : 'Total Out (-)'}</th>
+                  <th className="p-3.5 text-right">{isTa ? 'நடப்பு இருப்பு' : 'Running Balance'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-bold">
                 {/* Opening balance row */}
                 <tr className="bg-slate-50/50">
                   <td className="p-3.5 text-slate-500">{displayDate(fromDate)}</td>
-                  <td className="p-3.5 text-slate-800 font-extrabold">Carry Forward / Opening Balance</td>
+                  <td className="p-3.5 text-slate-800 font-extrabold">{isTa ? 'முன் இருப்பு / ஆரம்ப நிலுவை' : 'Carry Forward / Opening Balance'}</td>
                   <td className="p-3.5 text-right text-slate-400">---</td>
                   <td className="p-3.5 text-right text-slate-400">---</td>
                   <td className="p-3.5 text-right text-slate-900 font-mono">{formatCurrency(statementData.openingBalance)}</td>

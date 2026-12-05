@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { subscribeToCollection } from '../utils/storage';
 import { LangContext } from '../components/Layout';
+import { useTenant } from '../utils/TenantContext';
+import { getShopPhones, getCellLabel } from '../utils/receiptCanvas';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import { FileText, Calendar, User, Printer, Download, BarChart2 } from 'lucide-react';
@@ -97,6 +99,7 @@ const displayDate = (iso) => {
 
 const SalesmanReports = () => {
     const { lang } = useContext(LangContext);
+    const { tenantData } = useTenant();
     const [salesmen, setSalesmen] = useState([]);
     const [cashRecords, setCashRecords] = useState([]);
     const [purchaseRecords, setPurchaseRecords] = useState([]);
@@ -306,15 +309,18 @@ const SalesmanReports = () => {
     const handlePrint = () => {
         if (activeData.length === 0) return alert('No data to print.');
 
+        const isTa = lang === 'ta';
+        const phones = getShopPhones(tenantData);
+        const cellLbl = getCellLabel(lang);
         const printWindow = window.open('', '_blank');
-        const rangeText = `Period: ${displayDate(fromDate)} - ${displayDate(toDate)}`;
+        const rangeText = `${isTa ? 'கால அளவு' : 'Period'}: ${displayDate(fromDate)} - ${displayDate(toDate)}`;
         const salesman = salesmen.find(s => s.id === selectedSalesmanId);
 
         let tableHeader = '';
         let tableBody = '';
 
         if (activeTab === 'cash') {
-            tableHeader = '<tr><th>Date</th><th>Salesman</th><th class="right">Cash Issued</th><th>Remarks</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'தேதி' : 'Date'}</th><th>${isTa ? 'விற்பனையாளர்' : 'Salesman'}</th><th class="right">${isTa ? 'வழங்கிய ரொக்கம்' : 'Cash Issued'}</th><th>${isTa ? 'குறிப்பு' : 'Remarks'}</th></tr>`;
             tableBody = activeData.map(r => `
                 <tr>
                     <td>${displayDate(r.date)}</td>
@@ -324,7 +330,7 @@ const SalesmanReports = () => {
                 </tr>
             `).join('');
         } else if (activeTab === 'purchase') {
-            tableHeader = '<tr><th>Date</th><th>Salesman</th><th>Farmer</th><th>Bill Number</th><th class="right">Grand Total</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'தேதி' : 'Date'}</th><th>${isTa ? 'விற்பனையாளர்' : 'Salesman'}</th><th>${isTa ? 'விவசாயி' : 'Farmer'}</th><th>${isTa ? 'பில் எண்' : 'Bill Number'}</th><th class="right">${isTa ? 'மொத்த தொகை' : 'Grand Total'}</th></tr>`;
             tableBody = activeData.map(p => `
                 <tr>
                     <td>${displayDate(p.date)}</td>
@@ -335,7 +341,7 @@ const SalesmanReports = () => {
                 </tr>
             `).join('');
         } else if (activeTab === 'ledger') {
-            tableHeader = '<tr><th>Date</th><th class="right">Opening Cash</th><th class="right">Purchase Amount</th><th class="right">Balance Cash</th><th class="right">Closing Balance</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'தேதி' : 'Date'}</th><th class="right">${isTa ? 'ஆரம்ப ரொக்கம்' : 'Opening Cash'}</th><th class="right">${isTa ? 'கொள்முதல் தொகை' : 'Purchase Amount'}</th><th class="right">${isTa ? 'மீதி ரொக்கம்' : 'Balance Cash'}</th><th class="right">${isTa ? 'இறுதி இருப்பு' : 'Closing Balance'}</th></tr>`;
             tableBody = activeData.map(r => `
                 <tr>
                     <td>${displayDate(r.date)}</td>
@@ -346,7 +352,7 @@ const SalesmanReports = () => {
                 </tr>
             `).join('');
         } else if (activeTab === 'flower') {
-            tableHeader = '<tr><th>Flower Name</th><th class="right">Total Qty (KG)</th><th class="right">Total Value</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'பூ பெயர்' : 'Flower Name'}</th><th class="right">${isTa ? 'மொத்த அளவு (கிலோ)' : 'Total Qty (KG)'}</th><th class="right">${isTa ? 'மொத்த மதிப்பு' : 'Total Value'}</th></tr>`;
             tableBody = activeData.map(r => {
                 const fl = flowers.find(f => f.name === r.name);
                 const nameLocalized = lang === 'ta' ? (fl?.taName || r.name) : r.name;
@@ -359,7 +365,7 @@ const SalesmanReports = () => {
                 `;
             }).join('');
         } else if (activeTab === 'daily') {
-            tableHeader = '<tr><th>Date</th><th class="right">Total Cash Issued</th><th class="right">Total Purchases</th><th class="right">Net Balance</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'தேதி' : 'Date'}</th><th class="right">${isTa ? 'மொத்த ரொக்கம்' : 'Total Cash Issued'}</th><th class="right">${isTa ? 'மொத்த கொள்முதல்' : 'Total Purchases'}</th><th class="right">${isTa ? 'நிகர இருப்பு' : 'Net Balance'}</th></tr>`;
             tableBody = activeData.map(r => `
                 <tr>
                     <td>${displayDate(r.date)}</td>
@@ -369,7 +375,7 @@ const SalesmanReports = () => {
                 </tr>
             `).join('');
         } else if (activeTab === 'monthly') {
-            tableHeader = '<tr><th>Month</th><th class="right">Total Cash Issued</th><th class="right">Total Purchases</th><th class="right">Net Balance</th></tr>';
+            tableHeader = `<tr><th>${isTa ? 'மாதம்' : 'Month'}</th><th class="right">${isTa ? 'மொத்த ரொக்கம்' : 'Total Cash Issued'}</th><th class="right">${isTa ? 'மொத்த கொள்முதல்' : 'Total Purchases'}</th><th class="right">${isTa ? 'நிகர இருப்பு' : 'Net Balance'}</th></tr>`;
             tableBody = activeData.map(r => `
                 <tr>
                     <td>${r.month}</td>
@@ -380,10 +386,19 @@ const SalesmanReports = () => {
             `).join('');
         }
 
+        const tabTitleTa = {
+            cash: 'ரொக்க அறிக்கை',
+            purchase: 'கொள்முதல் அறிக்கை',
+            ledger: 'பேரேடு அறிக்கை',
+            flower: 'பூக்கள் அறிக்கை',
+            daily: 'தினசரி அறிக்கை',
+            monthly: 'மாதாந்திர அறிக்கை',
+        };
+
         const html = `
             <html>
             <head>
-                <title>Report - ${activeTab.toUpperCase()}</title>
+                <title>${isTa ? 'அறிக்கை' : 'Report'} - ${activeTab.toUpperCase()}</title>
                 <style>
                     body { font-family: sans-serif; padding: 20px; line-height: 1.4; }
                     .header { text-align: center; margin-bottom: 25px; border-bottom: 2px solid #333; padding-bottom: 10px; }
@@ -398,8 +413,10 @@ const SalesmanReports = () => {
             </head>
             <body onload="window.print(); window.close();">
                 <div class="header">
-                    <h2>SALESMAN ${activeTab.toUpperCase()} REPORT</h2>
-                    ${salesman ? `<p>Salesman: <strong>${salesman.name}</strong></p>` : ''}
+                    ${tenantData?.name ? `<div style="font-size: 20px; font-weight: 900;">${tenantData.name}</div>` : ''}
+                    ${phones.length > 0 ? `<div style="font-size: 12px; font-weight: 700; color: #444;">${phones.map(p => `${cellLbl} : ${p}`).join(' | ')}</div>` : ''}
+                    <h2>${isTa ? `விற்பனையாளர் ${tabTitleTa[activeTab] || 'அறிக்கை'}` : `SALESMAN ${activeTab.toUpperCase()} REPORT`}</h2>
+                    ${salesman ? `<p>${isTa ? 'விற்பனையாளர்' : 'Salesman'}: <strong>${salesman.name}</strong></p>` : ''}
                     <p>${rangeText}</p>
                 </div>
                 <table>

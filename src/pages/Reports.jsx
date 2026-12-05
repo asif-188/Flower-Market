@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { fetchCollectionOnce, db } from '../utils/storage';
 import { doc, getDoc } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
-import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines } from '../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -67,7 +67,7 @@ const Reports = () => {
         }
     };
 
-    const bizInfo = tenantData || { motto: 'SRI RAMA JAYAM', name: 'S.V.M', type: 'SRI VALLI FLOWER MERCHANT', address: 'B-7, FLOWER MARKET, TINDIVANAM.', phone1: '9443247771', phone2: '9952535057' };
+    const bizInfo = tenantData || {};
 
     const loadData = useCallback(async () => {
         setIsLoadingData(true);
@@ -325,13 +325,17 @@ const Reports = () => {
                 <div class="print-wrapper">
                     <div class="header">
                         ${parseMottoLines(bizInfo.motto).map(line => `<div style="font-size: 18px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
-                        <div class="shop-name">${bizInfo.name || 'S.V.M'}</div>
-                        <div style="font-size: 22px; font-weight: 800;">${bizInfo.type || ''}</div>
-                        <div style="font-size: 18px;">${bizInfo.address || ''}</div>
-                        <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 6px; margin-top: 6px; font-size: 18px; font-weight: 800;">
-                            <span>CELL : ${bizInfo.phone1 || ''}</span>
-                            <span>CELL : ${bizInfo.phone2 || ''}</span>
-                        </div>
+                        ${bizInfo.name ? `<div class="shop-name">${bizInfo.name}</div>` : ''}
+                        ${bizInfo.type ? `<div style="font-size: 22px; font-weight: 800;">${bizInfo.type}</div>` : ''}
+                        ${bizInfo.address ? `<div style="font-size: 18px;">${bizInfo.address}</div>` : ''}
+                        ${(() => {
+                            const phones = getShopPhones(bizInfo);
+                            const cellLbl = getCellLabel(lang);
+                            if (phones.length === 0) return '';
+                            return `<div style="display: flex; justify-content: ${phones.length === 1 ? 'center' : 'space-between'}; border-top: 1px solid #000; padding-top: 6px; margin-top: 6px; font-size: 18px; font-weight: 800;">
+                                ${phones.map(p => `<span>${cellLbl} : ${p}</span>`).join('')}
+                            </div>`;
+                        })()}
                         <div class="report-title">${t('statementTitle')}</div>
                         <div style="text-align: left; font-size: 20px; font-weight: 800; display: flex; justify-content: space-between; line-height: 1.4;">
                             <div>
@@ -623,9 +627,10 @@ const Reports = () => {
                 lang: lang
             });
 
-            const summaryText = `🌹 *${bizInfo?.name || 'Poovanam'}* 🌹\n` +
-                `*Statement For:* ${buyer.name}\n` +
-                `*Period:* ${appliedFrom === appliedTo ? displayDate(appliedFrom) : `${displayDate(appliedFrom)} - ${displayDate(appliedTo)}`}`;
+            const buyerLocName = lang === 'ta' ? (buyer.nameTa || buyer.taName || buyer.name) : buyer.name;
+            const summaryText = formatWhatsAppShopHeader(bizInfo, lang) +
+                `*${lang === 'ta' ? 'கணக்கு அறிக்கை' : 'Statement For'}:* ${buyerLocName}\n` +
+                `*${lang === 'ta' ? 'கால அளவு' : 'Period'}:* ${appliedFrom === appliedTo ? displayDate(appliedFrom) : `${displayDate(appliedFrom)} - ${displayDate(appliedTo)}`}`;
 
             await openWhatsAppDirect({
                 phone: buyer?.contact,
@@ -706,13 +711,15 @@ const Reports = () => {
                     sNo: t('sNo'),
                     salesLabel: t('sales'),
                     totalSalesLabel: t('totalSales'),
+                    thankYou: '🌹 ' + t('thankYou') + ' 🌹',
                 },
                 lang: lang
             });
 
             const buyerObj = buyers.find(b => b.id === row.id) || row;
-            const textMsg = `🌹 *${bizInfo?.name || 'Poovanam'}* 🌹\n` +
-                `*${t('name')}:* ${row.name}\n` +
+            const rowLocName = lang === 'ta' ? (row.nameTa || row.taName || row.name) : row.name;
+            const textMsg = formatWhatsAppShopHeader(bizInfo, lang) +
+                `*${t('name')}:* ${rowLocName}\n` +
                 `*${t('balance')}:* ₹${row.balance || 0}`;
 
             await openWhatsAppDirect({
@@ -733,8 +740,15 @@ const Reports = () => {
         if (report.length === 0) return;
         const fromStr = formatDateDDMMYYYY(appliedFrom);
         const toStr = formatDateDDMMYYYY(appliedTo);
-        const rangeText = appliedFrom === appliedTo ? fromStr : `${fromStr} to ${toStr}`;
-        let msg = `*CUSTOMER REPORT*\nPeriod: ${rangeText}\n\nOpening Balance: ${fmt(totalOpening)}\nSales: ${fmt(totalSales)}\nPaid: ${fmt(totalPaid)}\nCash Less: ${fmt(totalLess)}\nDues: ${fmt(totalDues)}`;
+        const rangeText = appliedFrom === appliedTo ? fromStr : `${fromStr} ${lang === 'ta' ? 'முதல்' : 'to'} ${toStr}`;
+        let msg = formatWhatsAppShopHeader(bizInfo, lang) +
+            `*${lang === 'ta' ? 'வாடிக்கையாளர் அறிக்கை' : 'CUSTOMER REPORT'}*\n` +
+            `${lang === 'ta' ? 'கால அளவு' : 'Period'}: ${rangeText}\n\n` +
+            `${t('openingBalance')}: ${fmt(totalOpening)}\n` +
+            `${t('sales')}: ${fmt(totalSales)}\n` +
+            `${t('paid')}: ${fmt(totalPaid)}\n` +
+            `${t('cashLess')}: ${fmt(totalLess)}\n` +
+            `${t('dues')}: ${fmt(totalDues)}`;
         await openWhatsAppDirect({
             phone: detailBuyer?.contact || '',
             text: msg

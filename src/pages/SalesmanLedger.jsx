@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { subscribeToCollection } from '../utils/storage';
 import { LangContext } from '../components/Layout';
+import { useTenant } from '../utils/TenantContext';
+import { getShopPhones, getCellLabel } from '../utils/receiptCanvas';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import { Search, Calendar, User, Printer, Download, FileText } from 'lucide-react';
@@ -99,7 +101,8 @@ const displayDate = (iso) => {
 };
 
 const SalesmanLedger = () => {
-    const { t } = useContext(LangContext);
+    const { t, lang } = useContext(LangContext);
+    const { tenantData } = useTenant();
     const [salesmen, setSalesmen] = useState([]);
     const [cashRecords, setCashRecords] = useState([]);
     const [purchaseRecords, setPurchaseRecords] = useState([]);
@@ -190,15 +193,18 @@ const SalesmanLedger = () => {
     const handlePrint = () => {
         if (!selectedSalesmanId || ledgerData.length === 0) return alert('No data to print.');
 
+        const isTa = lang === 'ta';
+        const phones = getShopPhones(tenantData);
+        const cellLbl = getCellLabel(lang);
         const printWindow = window.open('', '_blank');
         const rangeText = filterType === 'month' 
-            ? `Month: ${selectedMonth}`
-            : `Period: ${displayDate(fromDate)} - ${displayDate(toDate)}`;
+            ? `${isTa ? 'மாதம்' : 'Month'}: ${selectedMonth}`
+            : `${isTa ? 'கால அளவு' : 'Period'}: ${displayDate(fromDate)} - ${displayDate(toDate)}`;
 
         const html = `
             <html>
             <head>
-                <title>Ledger - ${activeSalesman?.name}</title>
+                <title>${isTa ? 'பேரேடு' : 'Ledger'} - ${activeSalesman?.name}</title>
                 <style>
                     body { font-family: sans-serif; padding: 20px; line-height: 1.4; }
                     .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; }
@@ -214,19 +220,21 @@ const SalesmanLedger = () => {
             </head>
             <body onload="window.print(); window.close();">
                 <div class="header">
-                    <h2>SALESMAN LEDGER STATEMENT</h2>
-                    <p>Salesman: <strong>${activeSalesman?.name}</strong> | ID: #${activeSalesman?.displayId}</p>
+                    ${tenantData?.name ? `<div style="font-size: 22px; font-weight: 900;">${tenantData.name}</div>` : ''}
+                    ${phones.length > 0 ? `<div style="font-size: 12px; font-weight: 700; color: #444;">${phones.map(p => `${cellLbl} : ${p}`).join(' | ')}</div>` : ''}
+                    <h2>${isTa ? 'விற்பனையாளர் பேரேடு அறிக்கை' : 'SALESMAN LEDGER STATEMENT'}</h2>
+                    <p>${isTa ? 'விற்பனையாளர்' : 'Salesman'}: <strong>${activeSalesman?.name}</strong> | ${isTa ? 'ஐடி' : 'ID'}: #${activeSalesman?.displayId}</p>
                     <p>${rangeText}</p>
                 </div>
                 <table>
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th class="right">Opening Cash</th>
-                            <th class="right">Purchase Amount</th>
-                            <th class="right">Balance Cash</th>
-                            <th class="right">Closing Balance</th>
-                            <th class="right">Carry Forward</th>
+                            <th>${isTa ? 'தேதி' : 'Date'}</th>
+                            <th class="right">${isTa ? 'ஆரம்ப ரொக்கம்' : 'Opening Cash'}</th>
+                            <th class="right">${isTa ? 'கொள்முதல் தொகை' : 'Purchase Amount'}</th>
+                            <th class="right">${isTa ? 'மீதி ரொக்கம்' : 'Balance Cash'}</th>
+                            <th class="right">${isTa ? 'இறுதி இருப்பு' : 'Closing Balance'}</th>
+                            <th class="right">${isTa ? 'முன் எடுத்துச் செல்லும் இருப்பு' : 'Carry Forward'}</th>
                         </tr>
                     </thead>
                     <tbody>

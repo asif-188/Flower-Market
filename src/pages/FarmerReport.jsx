@@ -8,6 +8,7 @@ import autoTable from 'jspdf-autotable';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -180,6 +181,7 @@ const FarmerReport = () => {
                     farmerId: farmer.displayId || '—',
                     rawFarmerId: fid,
                     farmerName: farmer.name,
+                    farmerNameTa: farmer.nameTa || farmer.taName || '',
                     contact: farmer.contact || '',
                     openingBalance,
                     debitPurchase,
@@ -327,29 +329,48 @@ const FarmerReport = () => {
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
         // Header - Letterhead
+        const phones = getShopPhones(tenantData);
+        const cellLbl = getCellLabel(lang);
+        const mottoLines = parseMottoLines(tenantData?.motto);
+
         ctx.fillStyle = '#000000';
         ctx.font = 'bold 11px "Noto Sans Tamil", "Latha", Arial, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('CELL : 9952535057', paddingX, 25);
+        if (phones.length === 1) {
+            ctx.textAlign = 'left';
+            ctx.fillText(`${cellLbl} : ${phones[0]}`, paddingX, 25);
+        } else if (phones.length >= 2) {
+            ctx.textAlign = 'left';
+            ctx.fillText(`${cellLbl} : ${phones[0]}`, paddingX, 25);
+            ctx.textAlign = 'right';
+            ctx.fillText(`${cellLbl} : ${phones[1]}`, canvasWidth - paddingX, 25);
+        }
 
-        ctx.textAlign = 'right';
-        ctx.fillText('CELL : 9952535057', canvasWidth - paddingX, 25);
+        if (mottoLines.length > 0) {
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 10px "Noto Sans Tamil", "Latha", Arial, sans-serif';
+            ctx.fillText(mottoLines[0], canvasWidth / 2, 20);
+        }
 
-        ctx.textAlign = 'center';
-        ctx.font = 'bold 10px "Noto Sans Tamil", "Latha", Arial, sans-serif';
-        ctx.fillText(isTa ? 'ஸ்ரீ ராம ஜெயம்' : 'SRI RAMA JAYAM', canvasWidth / 2, 20);
+        if (tenantData?.name) {
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 22px "Noto Sans Tamil", "Latha", Arial, sans-serif';
+            ctx.fillStyle = '#ea580c';
+            ctx.fillText(tenantData.name, canvasWidth / 2, 45);
+        }
 
-        ctx.font = 'bold 22px "Noto Sans Tamil", "Latha", Arial, sans-serif';
-        ctx.fillStyle = '#ea580c';
-        ctx.fillText(tenantData?.name || 'SVM Flowers', canvasWidth / 2, 45);
+        if (tenantData?.type) {
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 12px "Noto Sans Tamil", "Latha", Arial, sans-serif';
+            ctx.fillStyle = '#374151';
+            ctx.fillText(tenantData.type, canvasWidth / 2, 63);
+        }
 
-        ctx.font = 'bold 12px "Noto Sans Tamil", "Latha", Arial, sans-serif';
-        ctx.fillStyle = '#374151';
-        ctx.fillText(tenantData?.type || 'Sri Valli Flower Merchant', canvasWidth / 2, 63);
-
-        ctx.font = 'normal 10px "Noto Sans Tamil", "Latha", Arial, sans-serif';
-        ctx.fillStyle = '#6b7280';
-        ctx.fillText(tenantData?.address || 'B-7, Flower Market, Tindivanam.', canvasWidth / 2, 78);
+        if (tenantData?.address) {
+            ctx.textAlign = 'center';
+            ctx.font = 'normal 10px "Noto Sans Tamil", "Latha", Arial, sans-serif';
+            ctx.fillStyle = '#6b7280';
+            ctx.fillText(tenantData.address, canvasWidth / 2, 78);
+        }
 
         // Divider Line
         ctx.strokeStyle = '#000000';
@@ -421,9 +442,10 @@ const FarmerReport = () => {
             ctx.fillStyle = '#1e293b';
             ctx.font = '11px "Noto Sans Tamil", "Latha", Arial, sans-serif';
 
+            const locName = isTa ? (row.farmerNameTa || row.farmerName || '') : (row.farmerName || '');
             const values = [
                 row.farmerId || '—',
-                row.farmerName || '',
+                locName,
                 row.openingBalance !== 0 ? row.openingBalance.toFixed(2) : '',
                 row.debitPurchase !== 0 ? row.debitPurchase.toFixed(2) : '',
                 row.creditCashPaid !== 0 ? row.creditCashPaid.toFixed(2) : '',
@@ -513,17 +535,20 @@ const FarmerReport = () => {
         const printWindow = window.open('', '_blank');
         const isTa = lang === 'ta';
         
-        const rowsHtml = filtered.map(row => `
+        const rowsHtml = filtered.map(row => {
+            const locName = isTa ? (row.farmerNameTa || row.farmerName) : row.farmerName;
+            return `
             <tr>
                 <td style="text-align: center; padding: 6px; border: 1px solid #000;">${row.farmerId}</td>
-                <td style="text-align: left; padding: 6px; border: 1px solid #000; font-weight: bold;">${row.farmerName}</td>
+                <td style="text-align: left; padding: 6px; border: 1px solid #000; font-weight: bold;">${locName}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.openingBalance !== 0 ? row.openingBalance.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.debitPurchase !== 0 ? row.debitPurchase.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.creditCashPaid !== 0 ? row.creditCashPaid.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.commission !== 0 ? row.commission.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000; font-weight: bold;">${row.closingBalance !== 0 ? row.closingBalance.toFixed(2) : ''}</td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
 
         const grandTotalsHtml = `
             <tr style="font-weight: bold;">
@@ -557,15 +582,15 @@ const FarmerReport = () => {
                 <body>
                     <table class="letterhead">
                         <tr>
-                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}</td>
                             <td style="width: 50%; text-align: center;">
-                                <div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${isTa ? 'ஸ்ரீ ராம ஜெயம்' : 'SRI RAMA JAYAM'}</div>
-                                <div class="shop-title">${tenantData?.name || 'SVM Flowers'}</div>
-                                <div class="shop-subtitle">${tenantData?.type || 'Sri Valli Flower Merchant'}</div>
-                                <div class="shop-details">${tenantData?.address || 'B-7, Flower Market, Tindivanam.'}</div>
+                                ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
+                                ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}
+                                ${tenantData?.type ? `<div class="shop-subtitle">${tenantData.type}</div>` : ''}
+                                ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                                 <div style="font-size: 15px; font-weight: bold; margin-top: 8px;">${isTa ? 'இறுதி அறிக்கை' : 'Final Report'}</div>
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
                         </tr>
                     </table>
                     
@@ -614,9 +639,11 @@ const FarmerReport = () => {
         }
 
         const isTa = lang === 'ta';
-        const msg = isTa ? `*விவசாயி இறுதி அறிக்கை*
+        const locName = isTa ? (row.farmerNameTa || row.farmerName) : row.farmerName;
+        const shopHeader = formatWhatsAppShopHeader(tenantData, lang);
+        const msg = isTa ? `${shopHeader}*விவசாயி இறுதி அறிக்கை*
 *விவசாயி கோடு:* ${row.farmerId}
-*விவசாயி பெயர்:* ${row.farmerName}
+*விவசாயி பெயர்:* ${locName}
 *கால அளவு:* ${appliedFrom.split('-').reverse().join('/')} முதல் ${appliedTo.split('-').reverse().join('/')}
 ----------------------------------
 *முன்பணம்:* ₹${row.openingBalance !== 0 ? row.openingBalance.toFixed(2) : '0.00'}
@@ -624,9 +651,9 @@ const FarmerReport = () => {
 *வரவு தொகை:* ₹${row.creditCashPaid !== 0 ? row.creditCashPaid.toFixed(2) : '0.00'}
 ----------------------------------
 *நிலுவை தொகை:* ₹${row.closingBalance !== 0 ? row.closingBalance.toFixed(2) : '0.00'}`
-        : `*FARMER FINAL REPORT*
+        : `${shopHeader}*FARMER FINAL REPORT*
 *Farmer Code:* ${row.farmerId}
-*Farmer Name:* ${row.farmerName}
+*Farmer Name:* ${locName}
 *Period:* ${appliedFrom.split('-').reverse().join('/')} to ${appliedTo.split('-').reverse().join('/')}
 ----------------------------------
 *Advance:* ₹${row.openingBalance !== 0 ? row.openingBalance.toFixed(2) : '0.00'}

@@ -1,19 +1,10 @@
 /**
  * generateBuyerReceiptCanvas
- * Draws a Tamil-style flower-market receipt matching the letterhead layout:
- *   - Motto line at top-center
- *   - Left phone | Motto | Right phone (top row)
+ * Draws a flower-market receipt matching the letterhead layout:
+ *   - Motto line(s) at top-center
  *   - Large bold shop name (center)
- *   - Shop type / address (center)
+ *   - Shop type / address / phone(s) (center)
  *   - Customer, date, items, summary
- *
- * bizInfo fields expected:
- *   motto   — e.g. "SRI RAMA JAYAM"
- *   name    — e.g. "S.V.M"
- *   type    — e.g. "SRI VALLI FLOWER MERCHANT"
- *   address — e.g. "B-7, FLOWER MARKET, TINDIVANAM."
- *   phone1  — e.g. "9952535057"
- *   phone2  — e.g. "9443247771"
  */
 export function parseMottoLines(motto) {
     if (!motto) return [];
@@ -27,6 +18,35 @@ export function parseMottoLines(motto) {
         return parts;
     }
     return [str];
+}
+
+export function getShopPhones(bizInfo = {}) {
+    const p1 = String(bizInfo?.phone1 || '').trim();
+    const p2 = String(bizInfo?.phone2 || '').trim();
+    const phones = [];
+    if (p1) phones.push(p1);
+    if (p2 && p2 !== p1) phones.push(p2);
+    return phones;
+}
+
+export function getCellLabel(lang = 'en') {
+    return lang === 'ta' ? 'செல்' : 'CELL';
+}
+
+export function formatShopPhonesLine(bizInfo = {}, lang = 'en', separator = '  |  ') {
+    const phones = getShopPhones(bizInfo);
+    if (phones.length === 0) return '';
+    const lbl = getCellLabel(lang);
+    return phones.map(p => `${lbl} : ${p}`).join(separator);
+}
+
+export function formatWhatsAppShopHeader(bizInfo = {}, lang = 'en') {
+    const name = String(bizInfo?.name || '').trim();
+    const phonesLine = formatShopPhonesLine(bizInfo, lang, '  |  ');
+    const lines = [];
+    if (name) lines.push(`🌹 *${name}* 🌹`);
+    if (phonesLine) lines.push(`📞 ${phonesLine}`);
+    return lines.length > 0 ? lines.join('\n') + '\n' : '';
 }
 
 export async function generateBuyerReceiptCanvas({
@@ -43,43 +63,38 @@ export async function generateBuyerReceiptCanvas({
     labels        = {}, // Translation labels
     lang          = 'en',
 }) {
+    const isTa = lang === 'ta';
     const {
-        date = 'தேதி',
-        nameLabel = 'பெயர்',
-        oldBalance = 'முன் பாக்கி',
-        cashRec = 'வரவு',
-        cashLess: cashLessLabel = 'கழி',
-        balance = 'பாக்கி',
-        particulars = 'விபரம்',
-        weight = 'எடை',
-        rate = 'விலை',
-        total = 'தொகை',
-        grandTotalLabel = 'மொத்த பாக்கி',
-        sNo = 'வ.எண்',
-        salesLabel = 'SALES',
+        date = isTa ? 'தேதி' : 'Date',
+        nameLabel = isTa ? 'பெயர்' : 'Name',
+        oldBalance = isTa ? 'முன் பாக்கி' : 'Old Balance',
+        cashRec = isTa ? 'வரவு' : 'Cash Rec',
+        cashLess: cashLessLabel = isTa ? 'கழி' : 'Cash Less',
+        balance = isTa ? 'பாக்கி' : 'Balance',
+        particulars = isTa ? 'விபரம்' : 'Particulars',
+        weight = isTa ? 'எடை' : 'Weight',
+        rate = isTa ? 'விலை' : 'Rate',
+        total = isTa ? 'தொகை' : 'Total',
+        grandTotalLabel = isTa ? 'மொத்த பாக்கி' : 'Final Balance',
+        sNo = isTa ? 'வ.எண்' : 'S.No',
+        salesLabel = isTa ? 'விற்பனை' : 'SALES',
+        totalSalesLabel = isTa ? 'மொத்த விற்பனை' : 'Total Sales',
+        thankYou = isTa ? '🌹 நன்றி 🌹' : '🌹 Thank You 🌹',
     } = labels;
 
     const W       = 800;
     const PAD     = 50;
     const LINE_H  = 40;
-    
-    const {
-        motto   = 'SRI RAMA JAYAM',
-        name    = 'S.V.M',
-        type    = 'SRI VALLI FLOWER MERCHANT',
-        address = 'B-7, FLOWER MARKET, TINDIVANAM.',
-        phone1  = '9443247771',
-        phone2  = '9952535057',
-    } = bizInfo;
+
+    const motto   = String(bizInfo?.motto || '').trim();
+    const name    = String(bizInfo?.name || '').trim();
+    const type    = String(bizInfo?.type || '').trim();
+    const address = String(bizInfo?.address || '').trim();
+    const phones  = getShopPhones(bizInfo);
+    const cellLbl = getCellLabel(lang);
 
     const fmtNum = (n, dec = 0) =>
         new Intl.NumberFormat('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n || 0);
-
-    const displayDate = (iso) => {
-        if (!iso) return '';
-        const [y, m, d] = iso.split('-');
-        return `${d}-${m}-${y}`;
-    };
 
     const runningBalance = prevBalance - paymentsTotal - cashLess;
     const absGrandTotal  = runningBalance + salesTotal;
@@ -87,9 +102,23 @@ export async function generateBuyerReceiptCanvas({
     const noteText = (notes || note || '').trim();
     const noteExtraH = noteText ? 50 : 0;
 
+    const mottoLines = motto ? parseMottoLines(motto) : [];
+    const mottoH = mottoLines.length > 0 ? (mottoLines.length * 30 + 10) : 0;
+
+    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    let boxH = 0;
+    if (hasShopBox) {
+        boxH = 20;
+        if (name) boxH += 85;
+        if (type) boxH += 36;
+        if (address) boxH += 30;
+        if (phones.length > 0) boxH += 34;
+        boxH = Math.max(70, boxH);
+    }
+
     // ── Calculate Height ──
     const rowsCount = salesItems.length;
-    const H = 850 + noteExtraH + (rowsCount * LINE_H); // Base height + note height + rows height
+    const H = PAD + mottoH + boxH + 45 + 160 + 45 + (rowsCount * LINE_H) + 70 + 85 + noteExtraH + 55;
 
     const canvas  = document.createElement('canvas');
     canvas.width  = W;
@@ -136,8 +165,7 @@ export async function generateBuyerReceiptCanvas({
     let y = PAD;
 
     // 1. Mottos
-    if (motto) {
-        const mottoLines = parseMottoLines(motto);
+    if (mottoLines.length > 0) {
         mottoLines.forEach(line => {
             drawText(line, W/2, y, { size: 22, weight: '700', align: 'center' });
             y += 30;
@@ -146,19 +174,33 @@ export async function generateBuyerReceiptCanvas({
     }
 
     // 2. Shop Info Box
-    const boxY = y;
-    rect(PAD, boxY, W - PAD*2, 200);
-    // Use serif for the name to match the sign board image
-    ctx.font = '900 86px serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(name, W/2, boxY + 65);
-    
-    drawText(type, W/2, boxY + 115, { size: 28, weight: '700', align: 'center' });
-    drawText(address, W/2, boxY + 145, { size: 22, align: 'center' });
-    
-    // Phones at bottom of box - centered
-    drawText(`CELL : ${phone1}           CELL : ${phone2}`, W/2, boxY + 175, { size: 22, weight: '700', align: 'center' });
-    y += 200;
+    if (hasShopBox) {
+        const boxY = y;
+        rect(PAD, boxY, W - PAD*2, boxH);
+        let curY = boxY + 15;
+        if (name) {
+            ctx.font = '900 72px serif';
+            ctx.fillStyle = '#000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(name, W/2, curY + 40, W - PAD*2 - 30);
+            curY += 85;
+        }
+        if (type) {
+            drawText(type, W/2, curY + 14, { size: 26, weight: '700', align: 'center', maxWidth: W - PAD*2 - 30 });
+            curY += 36;
+        }
+        if (address) {
+            drawText(address, W/2, curY + 12, { size: 20, align: 'center', maxWidth: W - PAD*2 - 30 });
+            curY += 30;
+        }
+        if (phones.length === 1) {
+            drawText(`${cellLbl} : ${phones[0]}`, W/2, curY + 14, { size: 22, weight: '700', align: 'center' });
+        } else if (phones.length === 2) {
+            drawText(`${cellLbl} : ${phones[0]}           ${cellLbl} : ${phones[1]}`, W/2, curY + 14, { size: 22, weight: '700', align: 'center' });
+        }
+        y += boxH;
+    }
 
     // 3. Sales | Date Row
     rect(PAD, y, W - PAD*2, 45);
@@ -170,7 +212,7 @@ export async function generateBuyerReceiptCanvas({
     const infoH = 160; // Increased for 4 rows
     rect(PAD, y, W - PAD*2, infoH);
     // Left: Code / Name
-    drawText(`CODE : ${buyer.displayId || '---'}`, PAD + 15, y + 45, { size: 26, weight: '800' });
+    drawText(`${isTa ? 'குறியீடு' : 'CODE'} : ${buyer.displayId || '---'}`, PAD + 15, y + 45, { size: 26, weight: '800' });
     drawText(`${nameLabel} : ${(buyer.name || '---').toUpperCase()}`, PAD + 15, y + 95, { size: 26, weight: '800', wrapWidth: 390, lineHeight: 32 });
     
     // Right: Balance Grid (4 Rows)
@@ -285,7 +327,7 @@ export async function generateBuyerReceiptCanvas({
     }
 
     y += 15;
-    drawText('🌹 நன்றி (Thank You) 🌹', W/2, y, { size: 28, align: 'center' });
+    drawText(thankYou, W/2, y, { size: 28, align: 'center' });
 
     return new Promise((resolve) => {
         canvas.toBlob((blob) => {
@@ -310,24 +352,25 @@ export async function generateLedgerCanvas({
     multiPage      = false,
     startDate      = '',
 }) {
+    const isTa = lang === 'ta';
     const {
-        date        = 'DATE',
-        particulars = 'PARTICULARS',
-        weight      = 'WEIGHT',
-        rate        = 'RATE',
-        total       = 'TOTAL',
-        cashRec     = 'CASH REC',
-        cashLess    = 'CASH LESS',
-        openingBalLabel = 'Opening Balance',
-        statementTitle  = 'STATEMENT',
-        customerNoLabel = 'Customer No',
-        nameLabel       = 'Name',
-        totalSalesLabel = 'Total Sales :',
-        cashRecLabel    = 'Cash Rec :',
-        cashLessLabel   = 'Cash Less :',
-        finalBalLabel   = 'Final Balance :',
-        thankYou   = '🌹 Thank you! 🌹',
-        sNoLabel   = 'S.No',
+        date        = isTa ? 'தேதி' : 'DATE',
+        particulars = isTa ? 'விபரம்' : 'PARTICULARS',
+        weight      = isTa ? 'எடை' : 'WEIGHT',
+        rate        = isTa ? 'விலை' : 'RATE',
+        total       = isTa ? 'தொகை' : 'TOTAL',
+        cashRec     = isTa ? 'வரவு' : 'CASH REC',
+        cashLess    = isTa ? 'கழி' : 'CASH LESS',
+        openingBalLabel = isTa ? 'ஆரம்ப நிலுவை' : 'Opening Balance',
+        statementTitle  = isTa ? 'கணக்கு அறிக்கை' : 'STATEMENT',
+        customerNoLabel = isTa ? 'வாடிக்கையாளர் எண்' : 'Customer No',
+        nameLabel       = isTa ? 'பெயர்' : 'Name',
+        totalSalesLabel = isTa ? 'மொத்த விற்பனை :' : 'Total Sales :',
+        cashRecLabel    = isTa ? 'வரவு :' : 'Cash Rec :',
+        cashLessLabel   = isTa ? 'கழி :' : 'Cash Less :',
+        finalBalLabel   = isTa ? 'இறுதி பாக்கி :' : 'Final Balance :',
+        thankYou   = isTa ? '🌹 நன்றி! 🌹' : '🌹 Thank you! 🌹',
+        sNoLabel   = isTa ? 'வ.எண்' : 'S.No',
         dateLabel  = '',
 
     } = labels;
@@ -335,14 +378,24 @@ export async function generateLedgerCanvas({
     const W      = 950;
     const PAD    = 50;
     const LINE_H = 48;
-    
-    const {
-        name    = 'S.V.M',
-        type    = 'Sri Valli Flower Merchant',
-        address = 'B-7, Flower Market, Tindivanam.',
-        phone1  = '9952535057',
-        phone2  = '9443247771',
-    } = bizInfo;
+
+    const motto   = String(bizInfo?.motto || '').trim();
+    const name    = String(bizInfo?.name || '').trim();
+    const type    = String(bizInfo?.type || '').trim();
+    const address = String(bizInfo?.address || '').trim();
+    const phones  = getShopPhones(bizInfo);
+    const cellLbl = getCellLabel(lang);
+    const mottoLines = motto ? parseMottoLines(motto) : [];
+
+    // Compute exact header height so single-page & multi-page layouts align cleanly
+    let headerStartOffset = 30;
+    if (mottoLines.length > 0) headerStartOffset += mottoLines.length * 26 + 8;
+    if (name) headerStartOffset += 45;
+    if (type) headerStartOffset += 28;
+    if (address) headerStartOffset += 32;
+    if (phones.length > 0) headerStartOffset += 18 + 22 + 24;
+    else if (name || type || address) headerStartOffset += 16;
+    headerStartOffset += 40 + 28; // statementTitle + customerNo/date row
 
     const fmtNum = (n, dec = 0) =>
         new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n || 0);
@@ -372,7 +425,7 @@ export async function generateLedgerCanvas({
         const nameStr = `${nameLabel} : ${buyer.name || '---'}`;
         const nameWidth = dummyCtx.measureText(nameStr).width;
         const isNameWrapped = nameWidth > (W - PAD*2 - 20);
-        const firstPageTableStartY = 30 + 45 + 28 + 32 + 18 + 22 + 40 + 40 + 28 + (isNameWrapped ? 58 : 30) + 3 + 2;
+        const firstPageTableStartY = headerStartOffset + (isNameWrapped ? 58 : 30) + 3 + 2;
 
         const displayStartDate = startDate ? startDate.split('-').reverse().join('/') : '';
         const allRows = [
@@ -516,21 +569,43 @@ export async function generateLedgerCanvas({
                 let y = 30;
                 if (pLayout.isFirst) {
                     // Full Header
-                    drawText(name, W/2, y, { size: 48, weight: '900', align: 'center' });
-                    y += 45;
-                    drawText(type, W/2, y, { size: 24, weight: '700', align: 'center' });
-                    y += 28;
-                    drawText(address, W/2, y, { size: 20, align: 'center' });
-                    y += 32;
+                    if (mottoLines.length > 0) {
+                        mottoLines.forEach(line => {
+                            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center' });
+                            y += 26;
+                        });
+                        y += 8;
+                    }
+                    if (name) {
+                        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 });
+                        y += 45;
+                    }
+                    if (type) {
+                        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: W - PAD*2 });
+                        y += 28;
+                    }
+                    if (address) {
+                        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: W - PAD*2 });
+                        y += 32;
+                    }
 
                     // Phones
-                    ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
-                    y += 18;
-                    drawText(`CELL : ${phone1}`, PAD + 10, y, { size: 20, weight: '700' });
-                    drawText(`CELL : ${phone2}`, W - PAD - 10, y, { size: 20, weight: '700', align: 'right' });
-                    y += 22;
-                    ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
-                    y += 40;
+                    if (phones.length > 0) {
+                        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+                        y += 18;
+                        if (phones.length === 1) {
+                            drawText(`${cellLbl} : ${phones[0]}`, W/2, y, { size: 20, weight: '700', align: 'center' });
+                        } else {
+                            drawText(`${cellLbl} : ${phones[0]}`, PAD + 10, y, { size: 20, weight: '700' });
+                            drawText(`${cellLbl} : ${phones[1]}`, W - PAD - 10, y, { size: 20, weight: '700', align: 'right' });
+                        }
+                        y += 22;
+                        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+                        y += 24;
+                    } else if (name || type || address) {
+                        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+                        y += 16;
+                    }
 
                     // Title
                     drawText(statementTitle, W/2, y, { size: 30, weight: '900', align: 'center' });
@@ -551,9 +626,13 @@ export async function generateLedgerCanvas({
                     y += 2;
                 } else {
                     // Simplified Header for Continued Pages
-                    drawText(name, PAD + 10, y + 20, { size: 28, weight: '900' });
+                    if (name) {
+                        drawText(name, PAD + 10, y + 20, { size: 28, weight: '900' });
+                    }
                     drawText(`${lang === 'ta' ? 'அறிக்கை' : 'STATEMENT'} (${lang === 'ta' ? 'தொடர்ச்சி' : 'Continued'})`, W/2, y + 20, { size: 20, weight: '800', align: 'center' });
-                    drawText(`CELL : ${phone1}`, W - PAD - 10, y + 20, { size: 18, weight: '700', align: 'right' });
+                    if (phones.length > 0) {
+                        drawText(phones.map(p => `${cellLbl} : ${p}`).join(' | '), W - PAD - 10, y + 20, { size: 16, weight: '700', align: 'right' });
+                    }
                     y += 45;
                     drawText(`${nameLabel} : ${buyer.name}  |  ${customerNoLabel} : ${buyer.displayId || '---'}`, PAD + 10, y, { size: 18, weight: '700' });
                     drawText(`${date} : ${dateLabel}`, W - PAD - 10, y, { size: 18, weight: '700', align: 'right' });
@@ -640,7 +719,7 @@ export async function generateLedgerCanvas({
         return Promise.all(pagePromises);
     }
 
-    const H = 850 + (ledgerRows.length * LINE_H);
+    const H = headerStartOffset + 60 + 3 + 2 + 40 + ((ledgerRows.length + 1) * LINE_H) + 30 + 130 + 20 + 55 + 55;
     const canvas  = document.createElement('canvas');
     canvas.width  = W;
     canvas.height = H;
@@ -686,21 +765,43 @@ export async function generateLedgerCanvas({
     let y = 30;
 
     // Header
-    drawText(name, W/2, y, { size: 48, weight: '900', align: 'center' });
-    y += 45;
-    drawText(type, W/2, y, { size: 24, weight: '700', align: 'center' });
-    y += 28;
-    drawText(address, W/2, y, { size: 20, align: 'center' });
-    y += 32;
+    if (mottoLines.length > 0) {
+        mottoLines.forEach(line => {
+            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center' });
+            y += 26;
+        });
+        y += 8;
+    }
+    if (name) {
+        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 });
+        y += 45;
+    }
+    if (type) {
+        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: W - PAD*2 });
+        y += 28;
+    }
+    if (address) {
+        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: W - PAD*2 });
+        y += 32;
+    }
 
     // Phones
-    ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
-    y += 18;
-    drawText(`CELL : ${phone1}`, PAD + 10, y, { size: 20, weight: '700' });
-    drawText(`CELL : ${phone2}`, W - PAD - 10, y, { size: 20, weight: '700', align: 'right' });
-    y += 22;
-    ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
-    y += 40;
+    if (phones.length > 0) {
+        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+        y += 18;
+        if (phones.length === 1) {
+            drawText(`${cellLbl} : ${phones[0]}`, W/2, y, { size: 20, weight: '700', align: 'center' });
+        } else {
+            drawText(`${cellLbl} : ${phones[0]}`, PAD + 10, y, { size: 20, weight: '700' });
+            drawText(`${cellLbl} : ${phones[1]}`, W - PAD - 10, y, { size: 20, weight: '700', align: 'right' });
+        }
+        y += 22;
+        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+        y += 24;
+    } else if (name || type || address) {
+        ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+        y += 16;
+    }
 
     // Title
     drawText(statementTitle, W/2, y, { size: 30, weight: '900', align: 'center' });
@@ -839,18 +940,39 @@ export async function generatePaymentReceiptCanvas({
     labels  = {},
     lang    = 'en'
 }) {
+    const isTa = lang === 'ta';
     const {
-        dateLabel = 'தேதி',
-        nameLabel = 'பெயர்',
-        amountLabel = 'தொகை',
-        notesLabel = 'விபரம்',
-        paymentReceipt = 'பணம் பெற்றுக் கொண்டமைக்கான ரசீது',
-        thankYou = '🌹 நன்றி 🌹'
+        dateLabel = isTa ? 'தேதி' : 'Date',
+        nameLabel = isTa ? 'பெயர்' : 'Name',
+        amountLabel = isTa ? 'தொகை' : 'Amount',
+        notesLabel = isTa ? 'விபரம்' : 'Notes',
+        paymentReceipt = isTa ? 'பணம் பெற்றுக் கொண்டமைக்கான ரசீது' : 'PAYMENT RECEIPT',
+        thankYou = isTa ? '🌹 நன்றி 🌹' : '🌹 Thank You 🌹'
     } = labels;
 
+    const motto = String(bizInfo?.motto || '').trim();
+    const name = String(bizInfo?.name || '').trim();
+    const type = String(bizInfo?.type || '').trim();
+    const address = String(bizInfo?.address || '').trim();
+    const phones = getShopPhones(bizInfo);
+    const cellLbl = getCellLabel(lang);
+    const mottoLines = motto ? parseMottoLines(motto) : [];
+
+    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    let boxH = 0;
+    if (hasShopBox) {
+        boxH = 20;
+        if (name) boxH += 62;
+        if (type) boxH += 34;
+        if (address) boxH += 28;
+        if (phones.length > 0) boxH += 30;
+        boxH = Math.max(60, boxH);
+    }
+
+    const mottoH = mottoLines.length > 0 ? (mottoLines.length * 32 + 15) : 0;
     const W = 800;
-    const H = 600;
     const PAD = 50;
+    const H = 50 + mottoH + (hasShopBox ? boxH + 25 : 0) + 50 + 210 + 90;
 
     const canvas = document.createElement('canvas');
     canvas.width = W;
@@ -859,15 +981,6 @@ export async function generatePaymentReceiptCanvas({
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
-
-    const {
-        motto = 'SRI RAMA JAYAM',
-        name = 'S.V.M',
-        type = 'SRI VALLI FLOWER MERCHANT',
-        address = 'B-7, FLOWER MARKET, TINDIVANAM.',
-        phone1 = '9443247771',
-        phone2 = '9952535057',
-    } = bizInfo;
 
     const drawText = (str, x, y, { size = 22, weight = 'normal', align = 'left', color = '#000', maxWidth } = {}) => {
         ctx.font = `${weight} ${size}px sans-serif`;
@@ -879,8 +992,7 @@ export async function generatePaymentReceiptCanvas({
     };
 
     let y = 50;
-    if (motto) {
-        const mottoLines = parseMottoLines(motto);
+    if (mottoLines.length > 0) {
         mottoLines.forEach(line => {
             drawText(line, W/2, y, { size: 24, weight: '600', align: 'center' });
             y += 32;
@@ -888,13 +1000,30 @@ export async function generatePaymentReceiptCanvas({
         y += 15;
     }
 
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(PAD, y, W - PAD*2, 140);
-    drawText(name, W/2, y + 45, { size: 52, weight: '900', align: 'center' });
-    drawText(type, W/2, y + 90, { size: 24, weight: '700', align: 'center' });
-    drawText(address, W/2, y + 120, { size: 20, align: 'center' });
-    y += 160;
+    if (hasShopBox) {
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(PAD, y, W - PAD*2, boxH);
+        let curY = y + 12;
+        if (name) {
+            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 62;
+        }
+        if (type) {
+            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 34;
+        }
+        if (address) {
+            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 28;
+        }
+        if (phones.length === 1) {
+            drawText(`${cellLbl} : ${phones[0]}`, W/2, curY + 12, { size: 18, weight: '700', align: 'center' });
+        } else if (phones.length === 2) {
+            drawText(`${cellLbl} : ${phones[0]}     ${cellLbl} : ${phones[1]}`, W/2, curY + 12, { size: 18, weight: '700', align: 'center' });
+        }
+        y += boxH + 25;
+    }
 
     drawText(paymentReceipt, W/2, y, { size: 24, weight: '800', align: 'center', color: '#1e293b' });
     y += 50;
@@ -917,7 +1046,7 @@ export async function generatePaymentReceiptCanvas({
     const amountColor = isVendor ? '#b91c1c' : '#15803d';
 
     drawRow(y, dateLabel, displayDate);
-    drawRow(y + 70, nameLabel, (entity.nameTa && lang === 'ta') ? entity.nameTa : entity.name);
+    drawRow(y + 70, nameLabel, (entity.nameTa && isTa) ? entity.nameTa : entity.name);
     drawRow(y + 140, amountLabel, `Rs. ${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }).format(payment.amount)}`, true, amountColor);
     
     y += 260;
@@ -937,21 +1066,43 @@ export async function generatePurchaseReceiptCanvas({
     labels  = {},
     lang    = 'en'
 }) {
+    const isTa = lang === 'ta';
     const {
-        dateLabel = 'தேதி',
-        vendorLabel = 'விற்பனையாளர்',
-        totalLabel = 'மொத்த தொகை',
-        purchaseReceipt = 'கொள்முதல் ரசீது',
-        particulars = 'விவரம்',
-        qty = 'அளவு',
-        rate = 'விலை',
-        amount = 'தொகை',
-        thankYou = '🌹 நன்றி 🌹'
+        dateLabel = isTa ? 'தேதி' : 'Date',
+        vendorLabel = isTa ? 'விற்பனையாளர்' : 'Vendor',
+        totalLabel = isTa ? 'மொத்த தொகை' : 'Total',
+        purchaseReceipt = isTa ? 'கொள்முதல் ரசீது' : 'PURCHASE RECEIPT',
+        particulars = isTa ? 'விவரம்' : 'Particulars',
+        qty = isTa ? 'அளவு' : 'Qty',
+        rate = isTa ? 'விலை' : 'Rate',
+        amount = isTa ? 'தொகை' : 'Amount',
+        thankYou = isTa ? '🌹 நன்றி 🌹' : '🌹 Thank You 🌹'
     } = labels;
 
+    const motto = String(bizInfo?.motto || '').trim();
+    const name = String(bizInfo?.name || '').trim();
+    const type = String(bizInfo?.type || '').trim();
+    const address = String(bizInfo?.address || '').trim();
+    const phones = getShopPhones(bizInfo);
+    const cellLbl = getCellLabel(lang);
+    const mottoLines = motto ? parseMottoLines(motto) : [];
+
+    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    let boxH = 0;
+    if (hasShopBox) {
+        boxH = 20;
+        if (name) boxH += 62;
+        if (type) boxH += 34;
+        if (address) boxH += 28;
+        if (phones.length > 0) boxH += 30;
+        boxH = Math.max(60, boxH);
+    }
+
+    const mottoH = mottoLines.length > 0 ? (mottoLines.length * 32 + 15) : 0;
+    const items = purchase.items || [];
     const W = 800;
-    const H = 800;
     const PAD = 50;
+    const H = 50 + mottoH + (hasShopBox ? boxH + 40 : 0) + 60 + 40 + 60 + 40 + (items.length * 40) + 20 + 50 + 130;
 
     const canvas = document.createElement('canvas');
     canvas.width = W;
@@ -960,15 +1111,6 @@ export async function generatePurchaseReceiptCanvas({
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
-
-    const {
-        motto = 'SRI RAMA JAYAM',
-        name = 'S.V.M',
-        type = 'SRI VALLI FLOWER MERCHANT',
-        address = 'B-7, FLOWER MARKET, TINDIVANAM.',
-        phone1 = '9443247771',
-        phone2 = '9952535057',
-    } = bizInfo;
 
     const drawText = (str, x, y, { size = 22, weight = 'normal', align = 'left', color = '#000', maxWidth } = {}) => {
         ctx.font = `${weight} ${size}px sans-serif`;
@@ -980,8 +1122,7 @@ export async function generatePurchaseReceiptCanvas({
     };
 
     let y = 50;
-    if (motto) {
-        const mottoLines = parseMottoLines(motto);
+    if (mottoLines.length > 0) {
         mottoLines.forEach(line => {
             drawText(line, W/2, y, { size: 24, weight: '600', align: 'center' });
             y += 32;
@@ -989,13 +1130,30 @@ export async function generatePurchaseReceiptCanvas({
         y += 15;
     }
 
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(PAD, y, W - PAD*2, 140);
-    drawText(name, W/2, y + 45, { size: 52, weight: '900', align: 'center' });
-    drawText(type, W/2, y + 90, { size: 24, weight: '700', align: 'center' });
-    drawText(address, W/2, y + 120, { size: 20, align: 'center' });
-    y += 180;
+    if (hasShopBox) {
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(PAD, y, W - PAD*2, boxH);
+        let curY = y + 12;
+        if (name) {
+            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 62;
+        }
+        if (type) {
+            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 34;
+        }
+        if (address) {
+            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: W - PAD*2 - 20 });
+            curY += 28;
+        }
+        if (phones.length === 1) {
+            drawText(`${cellLbl} : ${phones[0]}`, W/2, curY + 12, { size: 18, weight: '700', align: 'center' });
+        } else if (phones.length === 2) {
+            drawText(`${cellLbl} : ${phones[0]}     ${cellLbl} : ${phones[1]}`, W/2, curY + 12, { size: 18, weight: '700', align: 'center' });
+        }
+        y += boxH + 40;
+    }
 
     drawText(purchaseReceipt, W/2, y, { size: 26, weight: '800', align: 'center', color: '#1e293b' });
     y += 60;
@@ -1005,7 +1163,7 @@ export async function generatePurchaseReceiptCanvas({
 
     drawText(`${dateLabel}: ${displayDate}`, PAD, y, { size: 22, weight: '600' });
     y += 40;
-    drawText(`${vendorLabel}: ${ (entity.nameTa && lang === 'ta') ? entity.nameTa : entity.name }`, PAD, y, { size: 22, weight: '600' });
+    drawText(`${vendorLabel}: ${ (entity.nameTa && isTa) ? entity.nameTa : entity.name }`, PAD, y, { size: 22, weight: '600' });
     y += 60;
 
     function fmtNum(n) { return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }).format(n); }
@@ -1022,12 +1180,11 @@ export async function generatePurchaseReceiptCanvas({
     y += 40;
 
     // Table Rows
-    const items = purchase.items || [];
     items.forEach((item, idx) => {
         const itemY = y + (idx * 40);
         ctx.strokeRect(PAD, itemY, W - PAD*2, 40);
         
-        const flowerName = (item.flowerTypeTa && lang === 'ta') ? item.flowerTypeTa : item.flowerType;
+        const flowerName = (item.flowerTypeTa && isTa) ? item.flowerTypeTa : item.flowerType;
         drawText(flowerName, PAD + 10, itemY + 20, { size: 18 });
         drawText(item.quantity?.toString(), PAD + 350, itemY + 20, { size: 18, align: 'center' });
         drawText(item.price?.toString(), PAD + 480, itemY + 20, { size: 18, align: 'center' });

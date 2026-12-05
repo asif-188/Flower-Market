@@ -5,7 +5,7 @@ import { doc, updateDoc, increment } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { Check, Edit3, Save } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
-import { parseMottoLines } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel } from '../utils/receiptCanvas';
 import * as XLSX from 'xlsx';
 
 const fmt = (n) =>
@@ -287,12 +287,14 @@ const DailyReport = () => {
     };
 
     const handlePrint = () => {
-        const biz = tenantData || { name: 'S.V.M', type: 'SRI VALLI FLOWER MERCHANT', address: 'B-7, FLOWER MARKET, TINDIVANAM.', phone1: '9443247771', phone2: '9952535057' };
+        const biz = tenantData || {};
+        const phones = getShopPhones(biz);
+        const cellLbl = getCellLabel(lang);
         const printWindow = window.open('', '_blank');
         const content = `
             <html>
             <head>
-                <title>Sales Report - ${fromDate} to ${toDate}</title>
+                <title>${lang === 'ta' ? 'விற்பனை அறிக்கை' : 'Sales Report'} - ${fromDate} ${lang === 'ta' ? 'முதல்' : 'to'} ${toDate}</title>
                 <style>
                     @page { size: auto; margin: 0; }
                     body { font-family: serif; padding: 15mm; line-height: 1.4; margin: 0; font-size: 15pt; }
@@ -310,22 +312,22 @@ const DailyReport = () => {
             <body onload="window.print(); window.close();">
                 <div class="header">
                     ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 14px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
-                    <div class="shop-name">${biz.name}</div>
-                    <div style="font-size: 16px; font-weight: 700;">${biz.type || ''}</div>
-                    <div style="font-size: 14px;">${biz.address || ''}</div>
-                    <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px;">
-                        <span>CELL : ${biz.phone1 || ''}</span>
-                        <span>CELL : ${biz.phone2 || ''}</span>
-                    </div>
-                    <div class="title">SALES REPORT</div>
-                    <div style="font-size: 16px; font-weight: 700;">Range: ${fromDate.split('-').reverse().join('/')} - ${toDate.split('-').reverse().join('/')}</div>
+                    ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
+                    ${biz.type ? `<div style="font-size: 16px; font-weight: 700;">${biz.type}</div>` : ''}
+                    ${biz.address ? `<div style="font-size: 14px;">${biz.address}</div>` : ''}
+                    ${phones.length > 0 ? `
+                    <div style="display: flex; justify-content: ${phones.length === 1 ? 'center' : 'space-between'}; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px;">
+                        ${phones.map(p => `<span>${cellLbl} : ${p}</span>`).join('')}
+                    </div>` : ''}
+                    <div class="title">${lang === 'ta' ? 'விற்பனை அறிக்கை' : 'SALES REPORT'}</div>
+                    <div style="font-size: 16px; font-weight: 700;">${lang === 'ta' ? 'கால அளவு' : 'Range'}: ${fromDate.split('-').reverse().join('/')} - ${toDate.split('-').reverse().join('/')}</div>
                 </div>
                 <table>
                     <thead>
                         <tr>
                             <th align="center">${t('sNo')}</th>
                             <th align="left">${t('name')}</th>
-                            <th align="center">Contact No</th>
+                            <th align="center">${t('contact')}</th>
                             <th align="right">${t('balance')}</th>
                             <th align="right" style="width: 100px;">${t('cashRec')}</th>
                             <th align="right" style="width: 100px;">${t('cashLess')}</th>

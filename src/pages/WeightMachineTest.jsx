@@ -113,19 +113,20 @@ const WeightMachineTest = () => {
   const handlePrintReceipt = async (p) => {
     const selectedVendor = vendors.find(v => v.id === p.vendorId) || MOCK_VENDORS.find(v => v.id === p.vendorId);
     
+    const langCur = langContext?.lang || 'en';
     const labels = {
       dateLabel: t('date') || 'Date',
       vendorLabel: t('vendorName') || 'Vendor',
       totalLabel: t('total') || 'Total',
-      purchaseReceipt: 'TEST PURCHASE RECEIPT',
+      purchaseReceipt: langCur === 'ta' ? 'சோதனை கொள்முதல் ரசீது' : 'TEST PURCHASE RECEIPT',
       particulars: t('particulars') || 'Particulars',
       qty: t('qty') || 'Qty',
       rate: t('rate') || 'Rate',
       amount: t('amount') || 'Amount',
-      thankYou: '🌹 Sandbox Test 🌹'
+      thankYou: langCur === 'ta' ? '🌹 சோதனை ரசீது 🌹' : '🌹 Sandbox Test 🌹'
     };
 
-    const bizInfo = tenantData || { motto: 'SRI RAMA JAYAM', name: 'S.V.M', type: 'SRI VALLI FLOWER MERCHANT', address: 'B-7, FLOWER MARKET, TINDIVANAM.', phone1: '9443247771', phone2: '9952535057' };
+    const bizInfo = tenantData || {};
 
     const purchaseData = {
       date: p.date || p.timestamp?.split('T')[0] || new Date().toISOString().split('T')[0],
