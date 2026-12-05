@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { Save, CheckCircle2, Lock, Unlock, ShieldAlert } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
 import { db, COLLECTIONS } from '../utils/storage';
 import { doc, setDoc } from 'firebase/firestore';
-import { parseMottoLines } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel } from '../utils/receiptCanvas';
+import { LangContext } from '../components/Layout';
 
 const DEFAULTS = {
-    motto:   'SRI RAMA JAYAM',
-    name:    'S.V.M',
-    type:    'Sri Valli Flower Merchant',
-    address: 'B-7, Flower Market, Tindivanam.',
+    motto:   '',
+    name:    '',
+    type:    '',
+    address: '',
     phone1:  '',
     phone2:  '',
 };
@@ -30,6 +31,7 @@ const S = {
 };
 
 const Settings = () => {
+    const { lang } = useContext(LangContext);
     const { tenantId, tenantData, setTenantData, loading, ownerModeActive, enableOwnerMode, disableOwnerMode } = useTenant();
     const [form, setForm]       = useState(tenantData || DEFAULTS);
     const [saving, setSaving]   = useState(false);
@@ -163,44 +165,61 @@ const Settings = () => {
 
             {/* Preview box — letterhead style */}
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px 20px', marginBottom: '24px', textAlign: 'center', fontFamily: 'serif' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748b', marginBottom: '4px' }}>
-                    <span>{form.phone1 ? `CELL : ${form.phone1}` : ''}</span>
-                    <div style={{ fontStyle: 'italic', textAlign: 'center', lineHeight: '1.4' }}>
-                        {parseMottoLines(form.motto).map((line, idx) => (
-                            <div key={idx}>{line}</div>
-                        ))}
-                    </div>
-                    <span>{form.phone2 ? `CELL : ${form.phone2}` : ''}</span>
-                </div>
-                <div style={{ fontSize: '22px', fontWeight: 900, color: '#111827', letterSpacing: '1px' }}>{form.name || 'Shop Name'}</div>
-                <div style={{ fontSize: '12px', color: '#374151', marginTop: '2px' }}>{form.type}</div>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{form.address}</div>
+                {(() => {
+                    const phones = getShopPhones(form);
+                    const cellLbl = getCellLabel(lang);
+                    const mottoLines = parseMottoLines(form.motto);
+                    return (
+                        <>
+                            {(phones.length > 0 || mottoLines.length > 0) && (
+                                <div style={{ display: 'flex', justifyContent: phones.length === 2 ? 'space-between' : 'center', alignItems: 'center', fontSize: '11px', color: '#64748b', marginBottom: '4px', gap: '12px', flexWrap: 'wrap' }}>
+                                    {phones.length === 2 && <span>{`${cellLbl} : ${phones[0]}`}</span>}
+                                    {mottoLines.length > 0 && (
+                                        <div style={{ fontStyle: 'italic', textAlign: 'center', lineHeight: '1.4' }}>
+                                            {mottoLines.map((line, idx) => (
+                                                <div key={idx}>{line}</div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {phones.length === 2 && <span>{`${cellLbl} : ${phones[1]}`}</span>}
+                                    {phones.length === 1 && <span>{`${cellLbl} : ${phones[0]}`}</span>}
+                                </div>
+                            )}
+                            {form.name && <div style={{ fontSize: '22px', fontWeight: 900, color: '#111827', letterSpacing: '1px' }}>{form.name}</div>}
+                            {form.type && <div style={{ fontSize: '12px', color: '#374151', marginTop: '2px' }}>{form.type}</div>}
+                            {form.address && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{form.address}</div>}
+                            {!form.name && !form.type && !form.address && phones.length === 0 && mottoLines.length === 0 && (
+                                <div style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic' }}>Shop header preview will appear here</div>
+                            )}
+                        </>
+                    );
+                })()}
             </div>
 
             <form onSubmit={handleSave}>
-                {textareaField('motto', 'Blessing / Motto (top center - supports 2 or more lines)', 'e.g.\nஸ்ரீ பச்சை வாழியம்மன் துணை\nஸ்ரீ ஐய்யனாரப்பன் துணை')}
-                {field('name',    'Shop Name (large bold)',         'e.g. S.V.M')}
-                {field('type',    'Business Type',                  'e.g. Sri Valli Flower Merchant')}
-                {field('address', 'Address',                        'e.g. B-7, Flower Market, Tindivanam.')}
+                {textareaField('motto', 'Blessing / Motto (top center - supports 2 or more lines)', 'Enter blessing / motto (optional)')}
+                {field('name',    'Shop Name (large bold)',         'Enter shop name')}
+                {field('type',    'Business Type',                  'Enter business type')}
+                {field('address', 'Address',                        'Enter shop address')}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                     <div>
-                        <label style={S.label}>Phone 1 (left)</label>
+                        <label style={S.label}>Phone 1</label>
                         <input
                             value={form.phone1 || ''}
                             onChange={e => setForm(p => ({ ...p, phone1: e.target.value }))}
-                            placeholder="9952535057"
+                            placeholder="Enter phone number"
                             style={S.input}
                             onFocus={e => e.target.style.borderColor = '#16a34a'}
                             onBlur={e => e.target.style.borderColor = '#e2e8f0'}
                         />
                     </div>
                     <div>
-                        <label style={S.label}>Phone 2 (right)</label>
+                        <label style={S.label}>Phone 2 (Optional)</label>
                         <input
                             value={form.phone2 || ''}
                             onChange={e => setForm(p => ({ ...p, phone2: e.target.value }))}
-                            placeholder="9443247771"
+                            placeholder="Enter second phone (optional)"
                             style={S.input}
                             onFocus={e => e.target.style.borderColor = '#16a34a'}
                             onBlur={e => e.target.style.borderColor = '#e2e8f0'}
@@ -292,7 +311,7 @@ const Settings = () => {
                             <ShieldAlert size={18} /> Owner Mode Settings
                         </h3>
                         <p style={{ margin: '0 0 16px 0', fontSize: '11px', color: '#94a3b8' }}>
-                            SVM Flowers restricted Edit/Delete security configuration
+                            Restricted Edit/Delete security configuration
                         </p>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}>

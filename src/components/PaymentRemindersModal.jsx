@@ -12,6 +12,7 @@ import {
 import { LangContext } from './Layout';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
+import { formatWhatsAppShopHeader, getShopPhones, getCellLabel } from '../utils/receiptCanvas';
 
 const PaymentRemindersModal = ({ isOpen, onClose }) => {
     const { lang } = useContext(LangContext);
@@ -229,12 +230,12 @@ const PaymentRemindersModal = ({ isOpen, onClose }) => {
             return;
         }
 
-        const shopTitle = tenantData?.name || 'SVM Flowers';
+        const shopHeader = formatWhatsAppShopHeader(tenantData, lang);
         const formattedSalesDate = formatDateDDMMYYYY(rem.salesDate);
 
         const message = lang === 'ta'
-            ? `வணக்கம் ${customerDisplayName},\n\n${shopTitle} - கட்டண நினைவூட்டல்:\nகடைசி விற்பனை தேதி: ${formattedSalesDate}\nமொத்த நிலுவை தொகை: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nதயவுசெய்து கட்டணத்தை விரைவில் செலுத்தவும். நன்றி!`
-            : `Hello ${customerDisplayName},\n\nPayment Reminder from ${shopTitle}:\nLatest Sales Date: ${formattedSalesDate}\nTotal Outstanding Balance: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nPlease clear your pending balance at your earliest convenience. Thank you!`;
+            ? `${shopHeader}வணக்கம் ${customerDisplayName},\n\nகட்டண நினைவூட்டல்:\nகடைசி விற்பனை தேதி: ${formattedSalesDate}\nமொத்த நிலுவை தொகை: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nதயவுசெய்து கட்டணத்தை விரைவில் செலுத்தவும். நன்றி!`
+            : `${shopHeader}Hello ${customerDisplayName},\n\nPayment Reminder:\nLatest Sales Date: ${formattedSalesDate}\nTotal Outstanding Balance: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nPlease clear your pending balance at your earliest convenience. Thank you!`;
 
         await openWhatsAppDirect({
             phone: rawContact,
@@ -335,7 +336,9 @@ const PaymentRemindersModal = ({ isOpen, onClose }) => {
             ? (isTa ? 'தேர்ந்தெடுக்கப்பட்ட கட்டண நினைவூட்டல்கள்' : 'Selected Payment Reminders')
             : (isTa ? 'அனைத்து கட்டண நினைவூட்டல்கள்' : 'All Payment Reminders');
 
-        const titleText = `${tenantData?.name || 'SVM Flowers'} — ${typeTitle}`;
+        const phones = getShopPhones(tenantData);
+        const phonesText = phones.length > 0 ? ` (${phones.map(p => `${getCellLabel(lang)}: ${p}`).join(' | ')})` : '';
+        const titleText = tenantData?.name ? `${tenantData.name}${phonesText} — ${typeTitle}` : typeTitle;
         const filterLabelMap = {
             'Active': isTa ? 'செயலில் உள்ளவை' : 'Active Pending',
             'All': isTa ? 'அனைத்தும்' : 'All Reminders',

@@ -5,6 +5,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
 import WhatsAppIcon from '../components/WhatsAppIcon';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -151,6 +152,7 @@ const FarmerMonthReport = () => {
                     id: farmer.id,
                     displayId: farmer.displayId || '',
                     farmerName: farmer.name,
+                    farmerNameTa: farmer.nameTa || farmer.taName || '',
                     contact: farmer.contact || '',
                     openingBalance,
                     purchase,
@@ -191,17 +193,20 @@ const FarmerMonthReport = () => {
         }
         
         const isTa = lang === 'ta';
-        const rowsHtml = filteredRows.map(row => `
+        const rowsHtml = filteredRows.map(row => {
+            const locName = isTa ? (row.farmerNameTa || row.farmerName) : row.farmerName;
+            return `
             <tr>
                 <td style="text-align: center; padding: 6px; border: 1px solid #000;">${row.displayId || '—'}</td>
-                <td style="text-align: left; padding: 6px; border: 1px solid #000; font-weight: bold;">${row.farmerName}</td>
+                <td style="text-align: left; padding: 6px; border: 1px solid #000; font-weight: bold;">${locName}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.openingBalance !== 0 ? row.openingBalance.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.purchase !== 0 ? row.purchase.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.cashPaid !== 0 ? row.cashPaid.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000;">${row.commission !== 0 ? row.commission.toFixed(2) : ''}</td>
                 <td style="text-align: right; padding: 6px; border: 1px solid #000; font-weight: bold;">${row.closingBalance !== 0 ? row.closingBalance.toFixed(2) : ''}</td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
 
         const grandTotalsHtml = `
             <tr style="font-weight: bold;">
@@ -238,15 +243,15 @@ const FarmerMonthReport = () => {
                 <body>
                     <table class="letterhead">
                         <tr>
-                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}</td>
                             <td style="width: 50%; text-align: center;">
-                                <div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${isTa ? 'ஸ்ரீ ராம ஜெயம்' : 'SRI RAMA JAYAM'}</div>
-                                <div class="shop-title">${tenantData?.name || 'SVM Flowers'}</div>
-                                <div class="shop-subtitle">${tenantData?.type || 'Sri Valli Flower Merchant'}</div>
-                                <div class="shop-details">${tenantData?.address || 'B-7, Flower Market, Tindivanam.'}</div>
+                                ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
+                                ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}
+                                ${tenantData?.type ? `<div class="shop-subtitle">${tenantData.type}</div>` : ''}
+                                ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                                 <div style="font-size: 15px; font-weight: bold; margin-top: 8px;">${isTa ? 'இறுதி அறிக்கை' : 'Final Report'}</div>
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
                         </tr>
                     </table>
                     
@@ -290,7 +295,9 @@ const FarmerMonthReport = () => {
 
     const handleShareWhatsApp = (row) => {
         const isTa = lang === 'ta';
-        const msg = isTa ? `*விவசாயி கணக்கு அறிக்கை - ${row.farmerName}*
+        const locName = isTa ? (row.farmerNameTa || row.farmerName) : row.farmerName;
+        const shopHeader = formatWhatsAppShopHeader(tenantData, lang);
+        const msg = isTa ? `${shopHeader}*விவசாயி கணக்கு அறிக்கை - ${locName}*
 *கால அளவு:* ${fromDate.split('-').reverse().join('/')} முதல் ${toDate.split('-').reverse().join('/')}
 -------------------
 *ஆரம்ப இருப்பு:* ₹${row.openingBalance.toLocaleString('en-IN')}
@@ -299,7 +306,7 @@ const FarmerMonthReport = () => {
 *கமிஷன்:* ₹${row.commission.toLocaleString('en-IN')}
 -------------------
 *இறுதி இருப்பு:* ₹${row.closingBalance.toLocaleString('en-IN')}`
-        : `*STATEMENT FOR ${row.farmerName}*\n*Period:* ${fromDate.split('-').reverse().join('/')} to ${toDate.split('-').reverse().join('/')}\n-------------------\n*Opening Balance:* ₹${row.openingBalance.toLocaleString('en-IN')}\n*Purchases:* ₹${row.purchase.toLocaleString('en-IN')}\n*Cash Paid:* ₹${row.cashPaid.toLocaleString('en-IN')}\n*Commission:* ₹${row.commission.toLocaleString('en-IN')}\n-------------------\n*Closing Balance:* ₹${row.closingBalance.toLocaleString('en-IN')}`;
+        : `${shopHeader}*STATEMENT FOR ${locName}*\n*Period:* ${fromDate.split('-').reverse().join('/')} to ${toDate.split('-').reverse().join('/')}\n-------------------\n*Opening Balance:* ₹${row.openingBalance.toLocaleString('en-IN')}\n*Purchases:* ₹${row.purchase.toLocaleString('en-IN')}\n*Cash Paid:* ₹${row.cashPaid.toLocaleString('en-IN')}\n*Commission:* ₹${row.commission.toLocaleString('en-IN')}\n-------------------\n*Closing Balance:* ₹${row.closingBalance.toLocaleString('en-IN')}`;
         
         window.open(`https://wa.me/${row.contact || ''}?text=${encodeURIComponent(msg)}`, '_blank');
     };
@@ -337,14 +344,14 @@ const FarmerMonthReport = () => {
                 <body>
                     <table class="letterhead">
                         <tr>
-                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}</td>
                             <td style="width: 50%; text-align: center;">
-                                <div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${isTa ? 'ஸ்ரீ ராம ஜெயம்' : 'SRI RAMA JAYAM'}</div>
-                                <div class="shop-title">${tenantData?.name || 'SVM Flowers'}</div>
-                                <div class="shop-subtitle">${tenantData?.type || 'Sri Valli Flower Merchant'}</div>
-                                <div class="shop-details">${tenantData?.address || 'B-7, Flower Market, Tindivanam.'}</div>
+                                ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
+                                ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}
+                                ${tenantData?.type ? `<div class="shop-subtitle">${tenantData.type}</div>` : ''}
+                                ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">CELL : 9952535057</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
                         </tr>
                     </table>
                     
@@ -358,7 +365,7 @@ const FarmerMonthReport = () => {
                             <td style="width: 50%; text-align: right;"><strong>${isTa ? 'ஆரம்ப தேதி:' : 'From Date:'}</strong> ${displayFrom}</td>
                         </tr>
                         <tr>
-                            <td style="width: 50%;"><strong>${isTa ? 'விவசாயி பெயர்:' : 'Farmer Name:'}</strong> ${row.farmerName}</td>
+                            <td style="width: 50%;"><strong>${isTa ? 'விவசாயி பெயர்:' : 'Farmer Name:'}</strong> ${isTa ? (row.farmerNameTa || row.farmerName) : row.farmerName}</td>
                             <td style="width: 50%; text-align: right;"><strong>${isTa ? 'முடிவு தேதி:' : 'To Date:'}</strong> ${displayTo}</td>
                         </tr>
                     </table>

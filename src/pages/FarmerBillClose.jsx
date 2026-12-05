@@ -6,6 +6,7 @@ import { collection, query, where, getDocs, doc, updateDoc, increment, deleteDoc
 import { jsPDF } from 'jspdf';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 
 /* ── Style Tokens (matching Outside Shop & Sales Report layout) ── */
 const INPUT_S = {
@@ -175,25 +176,48 @@ const FarmerBillClose = () => {
         ctx.lineWidth = 2;
         ctx.strokeRect(PAD, PAD, W - 2 * PAD, H - 2 * PAD);
 
-        let y = PAD + 30;
+        let y = PAD + 26;
 
         ctx.fillStyle = '#000000';
-        ctx.font = 'bold 20px Arial, "Noto Sans Tamil", "Latha", sans-serif';
-        ctx.textAlign = 'center';
-        const shopType = tenantData?.type || (isTa ? 'ஸ்ரீ வள்ளி பூ வியாபாரம்' : 'SRI VALLI FLOWER MERCHANT');
-        ctx.fillText(shopType.toUpperCase(), W / 2, y);
+        const mottoLines = parseMottoLines(tenantData?.motto);
+        if (mottoLines.length > 0) {
+            ctx.font = 'italic bold 11px Arial, "Noto Sans Tamil", "Latha", sans-serif';
+            ctx.textAlign = 'center';
+            mottoLines.forEach(line => {
+                ctx.fillText(line, W / 2, y);
+                y += 16;
+            });
+        }
 
-        y += 22;
-        ctx.font = 'bold 12px Arial, "Noto Sans Tamil", "Latha", sans-serif';
-        const phoneLine = `CELL: ${tenantData?.phone1 || '9952535057'}     ${tenantData?.name || 'S.V.M'}     CELL: ${tenantData?.phone2 || '9443247771'}`;
-        ctx.fillText(phoneLine, W / 2, y);
+        const shopType = (tenantData?.type || '').trim();
+        if (shopType) {
+            ctx.font = 'bold 20px Arial, "Noto Sans Tamil", "Latha", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(shopType.toUpperCase(), W / 2, y);
+            y += 22;
+        }
 
-        y += 18;
-        ctx.font = '12px Arial, "Noto Sans Tamil", "Latha", sans-serif';
-        const addr = tenantData?.address || (isTa ? 'B-7, பூ மார்க்கெட், திண்டிவனம்.' : 'B-7, FLOWER MARKET, TINDIVANAM.');
-        ctx.fillText(addr, W / 2, y);
+        const phones = getShopPhones(tenantData);
+        const cellLbl = getCellLabel(lang);
+        const shopNameStr = (tenantData?.name || '').trim();
+        const phoneParts = [];
+        if (phones.length >= 1) phoneParts.push(`${cellLbl}: ${phones[0]}`);
+        if (shopNameStr) phoneParts.push(shopNameStr);
+        if (phones.length >= 2) phoneParts.push(`${cellLbl}: ${phones[1]}`);
+        if (phoneParts.length > 0) {
+            ctx.font = 'bold 12px Arial, "Noto Sans Tamil", "Latha", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(phoneParts.join('     '), W / 2, y);
+            y += 18;
+        }
 
-        y += 16;
+        const addr = (tenantData?.address || '').trim();
+        if (addr) {
+            ctx.font = '12px Arial, "Noto Sans Tamil", "Latha", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(addr, W / 2, y);
+            y += 16;
+        }
         ctx.beginPath();
         ctx.moveTo(PAD + 15, y);
         ctx.lineTo(W - PAD - 15, y);
@@ -1063,9 +1087,18 @@ const FarmerBillClose = () => {
                 <body>
                     <div class="bill-box">
                         <div class="header">
-                            <div class="title">${tenantData?.type || 'SRI VALLI FLOWER MERCHANT'}</div>
-                            <div class="subtitle">CELL: ${tenantData?.phone1 || '9952535057'}&nbsp;&nbsp;&nbsp;&nbsp;<b>${tenantData?.name || 'S.V.M'}</b>&nbsp;&nbsp;&nbsp;&nbsp;CELL: ${tenantData?.phone2 || '9443247771'}</div>
-                            <div class="address">${tenantData?.address || 'B-7, FLOWER MARKET, TINDIVANAM.'}</div>
+                            ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 11px; font-style: italic;">${l}</div>`).join('')}
+                            ${tenantData?.type ? `<div class="title">${tenantData.type}</div>` : ''}
+                            ${(() => {
+                                const phones = getShopPhones(tenantData);
+                                const cellLbl = getCellLabel(lang);
+                                const parts = [];
+                                if (phones.length >= 1) parts.push(`${cellLbl}: ${phones[0]}`);
+                                if (tenantData?.name) parts.push(`<b>${tenantData.name}</b>`);
+                                if (phones.length >= 2) parts.push(`${cellLbl}: ${phones[1]}`);
+                                return parts.length > 0 ? `<div class="subtitle">${parts.join('&nbsp;&nbsp;&nbsp;&nbsp;')}</div>` : '';
+                            })()}
+                            ${tenantData?.address ? `<div class="address">${tenantData.address}</div>` : ''}
                             
                             <div class="info-block">
                                 <div class="info-row">
@@ -1177,8 +1210,8 @@ const FarmerBillClose = () => {
             ? (isTa ? 'தர வேண்டிய தொகை' : 'Amount To Give') 
             : (isTa ? 'நிலுவை தொகை' : 'Balance Due');
 
-        const formattedMsg = isTa ? `*விவசாயி கணக்கு அறிக்கை*
-*கடை:* ${tenantData?.name || 'SVM Flowers'}
+        const shopHeader = formatWhatsAppShopHeader(tenantData, lang);
+        const formattedMsg = isTa ? `${shopHeader}*விவசாயி கணக்கு அறிக்கை*
 *விவசாயி:* ${farmerNameLoc} (${previewData.farmerDisplayId})
 *காலம்:* ${fromDate.split('-').reverse().join('/')} முதல் ${toDate.split('-').reverse().join('/')}
 ----------------------------------
@@ -1189,8 +1222,7 @@ const FarmerBillClose = () => {
 ----------------------------------
 *${balLabel}:* ₹${Math.abs(previewData.netBalance).toFixed(2)}
 நன்றி!`
-: `*FARMER STATEMENT*
-*Shop:* ${tenantData?.name || 'SVM Flowers'}
+: `${shopHeader}*FARMER STATEMENT*
 *Farmer:* ${farmerNameLoc} (${previewData.farmerDisplayId})
 *Period:* ${fromDate.split('-').reverse().join('/')} to ${toDate.split('-').reverse().join('/')}
 ----------------------------------
@@ -1619,11 +1651,27 @@ Thank you!`;
                                 <div style={{ background: '#fff', border: '1.5px solid #000', width: '100%', maxWidth: '650px', padding: '24px', boxSizing: 'border-box', height: 'fit-content' }}>
                                     {/* Letterhead */}
                                     <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-                                        <h2 style={{ fontSize: '18px', fontWeight: 800, textTransform: 'uppercase', color: '#000', margin: '0 0 4px 0', letterSpacing: '0.04em' }}>{tenantData?.type || 'SRI VALLI FLOWER MERCHANT'}</h2>
-                                        <p style={{ fontSize: '12px', fontWeight: 700, color: '#000', margin: '0 0 4px 0' }}>
-                                            CELL: {tenantData?.phone1 || '9952535057'} &nbsp;&nbsp;&nbsp;&nbsp; <strong style={{ fontSize: '13px' }}>{tenantData?.name || 'S.V.M'}</strong> &nbsp;&nbsp;&nbsp;&nbsp; CELL: {tenantData?.phone2 || '9443247771'}
-                                        </p>
-                                        <p style={{ fontSize: '11px', color: '#000', margin: 0 }}>{tenantData?.address || 'B-7, FLOWER MARKET, TINDIVANAM.'}</p>
+                                        {parseMottoLines(tenantData?.motto).map((l, idx) => (
+                                            <p key={idx} style={{ fontSize: '11px', fontStyle: 'italic', color: '#000', margin: '0 0 2px 0' }}>{l}</p>
+                                        ))}
+                                        {tenantData?.type && (
+                                            <h2 style={{ fontSize: '18px', fontWeight: 800, textTransform: 'uppercase', color: '#000', margin: '0 0 4px 0', letterSpacing: '0.04em' }}>{tenantData.type}</h2>
+                                        )}
+                                        {(() => {
+                                            const phones = getShopPhones(tenantData);
+                                            const cellLbl = getCellLabel(lang);
+                                            if (phones.length === 0 && !tenantData?.name) return null;
+                                            return (
+                                                <p style={{ fontSize: '12px', fontWeight: 700, color: '#000', margin: '0 0 4px 0' }}>
+                                                    {phones.length >= 1 && <>{cellLbl}: {phones[0]} &nbsp;&nbsp;&nbsp;&nbsp;</>}
+                                                    {tenantData?.name && <strong style={{ fontSize: '13px' }}>{tenantData.name}</strong>}
+                                                    {phones.length >= 2 && <>&nbsp;&nbsp;&nbsp;&nbsp; {cellLbl}: {phones[1]}</>}
+                                                </p>
+                                            );
+                                        })()}
+                                        {tenantData?.address && (
+                                            <p style={{ fontSize: '11px', color: '#000', margin: 0 }}>{tenantData.address}</p>
+                                        )}
 
                                         <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '6px 0', margin: '14px 0', fontSize: '12px', fontWeight: 700 }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>

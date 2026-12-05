@@ -13,6 +13,7 @@ import {
 import PaymentRemindersModal from '../components/PaymentRemindersModal';
 import VVLogo from '../components/VVLogo';
 import { formatDateDDMMYYYY } from '../utils/whatsappHelper';
+import { formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -39,8 +40,8 @@ const Dashboard = () => {
 
     const totalPendingAmt = activeReminders.reduce((sum, r) => sum + (Number(r.pendingAmount) || 0), 0);
 
-    const shopName = tenantData?.name || 'SVM Flowers';
-    const shopType = tenantData?.type || 'Premium Operating System';
+    const shopName = tenantData?.name || '';
+    const shopType = tenantData?.type || '';
 
     const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
@@ -59,9 +60,11 @@ const Dashboard = () => {
         const formattedSalesDate = formatDateDDMMYYYY(rem.salesDate);
         const formattedReminderDate = formatDateDDMMYYYY(rem.reminderDate);
 
+        const buyerNameLoc = lang === 'ta' ? (buyer?.nameTa || buyer?.taName || rem.buyerName) : (buyer?.name || rem.buyerName);
+        const shopHeader = formatWhatsAppShopHeader(tenantData, lang);
         const message = lang === 'ta'
-            ? `வணக்கம் ${rem.buyerName},\n\n${shopName} - கட்டண நினைவூட்டல்:\nகடைசி விற்பனை தேதி: ${formattedSalesDate}\nநினைவூட்டல் தேதி: ${formattedReminderDate}\nமொத்த நிலுவை தொகை: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nதயவுசெய்து கட்டணத்தை விரைவில் செலுத்தவும். நன்றி!`
-            : `Hello ${rem.buyerName},\n\nPayment Reminder from ${shopName}:\nLatest Sales Date: ${formattedSalesDate}\nReminder Date: ${formattedReminderDate}\nTotal Outstanding Balance: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nPlease clear your pending balance at your earliest convenience. Thank you!`;
+            ? `${shopHeader}வணக்கம் ${buyerNameLoc},\n\nகட்டண நினைவூட்டல்:\nகடைசி விற்பனை தேதி: ${formattedSalesDate}\nநினைவூட்டல் தேதி: ${formattedReminderDate}\nமொத்த நிலுவை தொகை: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nதயவுசெய்து கட்டணத்தை விரைவில் செலுத்தவும். நன்றி!`
+            : `${shopHeader}Hello ${buyerNameLoc},\n\nPayment Reminder:\nLatest Sales Date: ${formattedSalesDate}\nReminder Date: ${formattedReminderDate}\nTotal Outstanding Balance: ₹${Number(rem.pendingAmount).toLocaleString('en-IN')}\n\nPlease clear your pending balance at your earliest convenience. Thank you!`;
 
         const url = `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`;
         window.open(url, '_blank');

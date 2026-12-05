@@ -6,6 +6,7 @@ import { LangContext } from '../components/Layout';
 import Tesseract from 'tesseract.js';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
+import { formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 
 /* ── Keyboard-navigable Searchable Dropdown ── */
 const SearchSelect = ({ items, value, onChange, onKeyDown, inputRef, placeholder, lang }) => {
@@ -516,15 +517,16 @@ const FarmerPurchase = () => {
 
         const dateStr = date.split('-').reverse().join('/');
         const isTa = lang === 'ta';
-        let msg = isTa ? `*பூவானம் மார்க்கெட்*\n` : `*POOVANAM MARKET*\n`;
+        const farmerLocName = isTa ? (farmer.nameTa || farmer.taName || farmer.name) : farmer.name;
+        let msg = formatWhatsAppShopHeader(tenantData, lang);
         msg += isTa ? `*விவசாயி கொள்முதல் பில்*\n\n` : `*Farmer Purchase Bill*\n\n`;
         msg += isTa ? `*தேதி:* ${dateStr}\n` : `*Date:* ${dateStr}\n`;
-        msg += isTa ? `*விவசாயி:* ${farmer.name} (#${farmer.displayId})\n` : `*Farmer:* ${farmer.name} (#${farmer.displayId})\n`;
+        msg += isTa ? `*விவசாயி:* ${farmerLocName} (#${farmer.displayId})\n` : `*Farmer:* ${farmerLocName} (#${farmer.displayId})\n`;
         msg += `---------------------------\n`;
         activeFarmerEntries.forEach((entry, idx) => {
             const it = entry.items[0];
-            const flName = (isTa && it.taName) ? it.taName : it.flowerName;
-            msg += `${idx + 1}. ${flName}: ${it.weight} KG @ ₹${it.rate} = ₹${it.amount.toFixed(0)}\n`;
+            const flName = (isTa && (it.flowerNameTa || it.taName)) ? (it.flowerNameTa || it.taName) : it.flowerName;
+            msg += `${idx + 1}. ${flName}: ${it.weight} ${isTa ? 'கிலோ' : 'KG'} @ ₹${it.rate} = ₹${it.amount.toFixed(0)}\n`;
         });
         msg += `---------------------------\n`;
         msg += isTa ? `*இன்றைய கொள்முதல்:* ₹${todayTotal.toFixed(0)}\n` : `*Today's Purchase:* ₹${todayTotal.toFixed(0)}\n`;

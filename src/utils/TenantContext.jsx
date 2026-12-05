@@ -67,8 +67,15 @@ export const TenantProvider = ({ children }) => {
                     setTenantId('kasi.vetrivel');
                     sessionStorage.setItem('fm_tenantId', 'kasi.vetrivel');
                     localStorage.setItem('fm_tenantId', 'kasi.vetrivel');
-                    setTenantData({ name: 'SVM Flowers', type: 'Sri Valli Flower Merchant' });
+                    setTenantData({});
                     if (active) setLoading(false);
+                    getDoc(doc(db, 'tenants', 'kasi.vetrivel'))
+                        .then((tenantSnap) => {
+                            if (active && tenantSnap.exists()) {
+                                setTenantData(tenantSnap.data());
+                            }
+                        })
+                        .catch(() => {});
                     return;
                 }
                 setTenantId(null);

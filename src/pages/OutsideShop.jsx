@@ -4,7 +4,7 @@ import { db, subscribeToCollection, saveOutsidePurchase, saveVendor, deleteVendo
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc, collection, addDoc, getDoc, deleteField } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import * as XLSX from 'xlsx';
-import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines } from '../utils/receiptCanvas';
+import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -168,7 +168,7 @@ const OutsideShop = () => {
     const [payments, setPayments] = useState([]);
     const [isSaving, setIsSaving] = useState(false);
     
-    const bizInfo = tenantData || { motto: 'SRI RAMA JAYAM', name: 'S.V.M', type: 'SRI VALLI FLOWER MERCHANT', address: 'B-7, FLOWER MARKET, TINDIVANAM.', phone1: '9443247771', phone2: '9952535057' };
+    const bizInfo = tenantData || {};
 
     // Filtering states for Reports
     const [reportFilters, setReportFilters] = useState({ 
@@ -769,14 +769,16 @@ const OutsideShop = () => {
 
         const labels = {
             dateLabel: t('date'), vendorLabel: t('vendorName'), totalLabel: t('total'),
-            purchaseReceipt: t('purchaseReceipt') || 'PURCHASE RECEIPT',
+            purchaseReceipt: t('purchaseReceipt') || (lang === 'ta' ? 'கொள்முதல் ரசீது' : 'PURCHASE RECEIPT'),
             particulars: t('particulars'), qty: t('qty'), rate: t('rate'), amount: t('amount'),
-            thankYou: '🌹 Poovanam 🌹'
+            thankYou: `🌹 ${t('thankYou')} 🌹`
         };
 
-        const textMsg = `🌹 *${bizInfo?.name || 'Poovanam'}* 🌹\n` +
-            `*${t('purchaseReceipt') || 'PURCHASE RECEIPT'}*\n` +
-            `*${t('vendorName')}:* ${vendor.name}\n` +
+        const { blob } = await generatePurchaseReceiptCanvas({ entity: vendor, purchase: p, bizInfo, labels, lang });
+        const vendorLocName = lang === 'ta' ? (vendor.nameTa || vendor.name) : vendor.name;
+        const textMsg = formatWhatsAppShopHeader(bizInfo, lang) +
+            `*${labels.purchaseReceipt}*\n` +
+            `*${t('vendorName')}:* ${vendorLocName}\n` +
             `*${t('date')}:* ${formatDateDDMMYYYY(p.date)}\n` +
             `*${t('total')}:* ₹${p.grandTotal}`;
 
@@ -794,9 +796,9 @@ const OutsideShop = () => {
 
         const labels = {
             dateLabel: t('date'), vendorLabel: t('vendorName'), totalLabel: t('total'),
-            purchaseReceipt: t('purchaseReceipt') || 'PURCHASE RECEIPT',
+            purchaseReceipt: t('purchaseReceipt') || (lang === 'ta' ? 'கொள்முதல் ரசீது' : 'PURCHASE RECEIPT'),
             particulars: t('particulars'), qty: t('qty'), rate: t('rate'), amount: t('amount'),
-            thankYou: '🌹 Poovanam 🌹'
+            thankYou: `🌹 ${t('thankYou')} 🌹`
         };
 
         const { url } = await generatePurchaseReceiptCanvas({ entity: vendor, purchase: p, bizInfo, labels, lang });
@@ -1204,20 +1206,21 @@ const OutsideShop = () => {
             <div class="bill-page ${isTwelve ? 'twelve' : ''}">
                 <div class="box">
                     <div class="header" style="margin-bottom: ${isTwelve ? '5px' : '10px'};">
-                        <h1 style="margin:0; font-size: ${isTwelve ? '11px' : '14px'};">OUTSIDE PURCHASE BILL</h1>
+                        <h1 style="margin:0; font-size: ${isTwelve ? '11px' : '14px'};">${lang === 'ta' ? 'வெளிக்கடை கொள்முதல் பில்' : 'OUTSIDE PURCHASE BILL'}</h1>
                         ${parseMottoLines(bizInfo.motto).map(line => `<p style="margin:0; font-size: ${isTwelve ? '8px' : '10px'}; font-style: italic; opacity: 0.8;">${line}</p>`).join('')}
-                        <p style="margin:1px 0; font-size: ${isTwelve ? '9px' : '11px'}; font-weight: 900;">${bizInfo.name}</p>
+                        ${bizInfo.name ? `<p style="margin:1px 0; font-size: ${isTwelve ? '9px' : '11px'}; font-weight: 900;">${bizInfo.name}</p>` : ''}
+                        ${(() => { const p = getShopPhones(bizInfo); return p.length > 0 ? `<p style="margin:0; font-size: ${isTwelve ? '7px' : '9px'}; font-weight: 700;">${p.map(n => `${getCellLabel(lang)} : ${n}`).join(' | ')}</p>` : ''; })()}
                     </div>
-                    <div class="line" style="font-size: ${isTwelve ? '9px' : '11px'}; margin-bottom: ${isTwelve ? '4px' : '8px'};">VENDOR: <span class="field"></span></div>
-                    <div class="line" style="font-size: ${isTwelve ? '9px' : '11px'}; margin-bottom: ${isTwelve ? '6px' : '12px'};">DATE: <span class="field" style="min-width: 60px;"></span></div>
+                    <div class="line" style="font-size: ${isTwelve ? '9px' : '11px'}; margin-bottom: ${isTwelve ? '4px' : '8px'};">${lang === 'ta' ? 'விற்பனையாளர்:' : 'VENDOR:'} <span class="field"></span></div>
+                    <div class="line" style="font-size: ${isTwelve ? '9px' : '11px'}; margin-bottom: ${isTwelve ? '6px' : '12px'};">${lang === 'ta' ? 'தேதி:' : 'DATE:'} <span class="field" style="min-width: 60px;"></span></div>
                     
                     <table class="items-table">
                         <thead>
                             <tr style="font-size: ${isTwelve ? '8px' : '9px'};">
-                                <th style="width: 45%; padding: 2px;">FLOWER</th>
-                                <th style="width: 15%; padding: 2px;">QTY</th>
-                                <th style="width: 15%; padding: 2px;">RATE</th>
-                                <th style="width: 25%; padding: 2px;">TOTAL</th>
+                                <th style="width: 45%; padding: 2px;">${lang === 'ta' ? 'பூ' : 'FLOWER'}</th>
+                                <th style="width: 15%; padding: 2px;">${lang === 'ta' ? 'அளவு' : 'QTY'}</th>
+                                <th style="width: 15%; padding: 2px;">${lang === 'ta' ? 'விலை' : 'RATE'}</th>
+                                <th style="width: 25%; padding: 2px;">${lang === 'ta' ? 'மொத்தம்' : 'TOTAL'}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1232,7 +1235,7 @@ const OutsideShop = () => {
                         </tbody>
                         <tfoot>
                             <tr style="font-size: ${isTwelve ? '8px' : '10px'};">
-                                <th colspan="3" style="text-align: right; padding: 3px;">TOTAL:</th>
+                                <th colspan="3" style="text-align: right; padding: 3px;">${lang === 'ta' ? 'மொத்தம்:' : 'TOTAL:'}</th>
                                 <td><span class="field-cell" style="height: 14px;"></span></td>
                             </tr>
                         </tfoot>
@@ -1303,12 +1306,14 @@ const OutsideShop = () => {
 
         const labels = {
             dateLabel: t('date'), nameLabel: t('name'), amountLabel: t('amount'),
-            notesLabel: t('notes'), paymentReceipt: t('paymentReceipt'), thankYou: '🌹 Poovanam 🌹'
+            notesLabel: t('notes'), paymentReceipt: t('paymentReceipt'), thankYou: `🌹 ${t('thankYou')} 🌹`
         };
 
-        const textMsg = `🌹 *${bizInfo?.name || 'Poovanam'}* 🌹\n` +
-            `*${t('paymentReceipt') || 'PAYMENT RECEIPT'}*\n` +
-            `*${t('name')}:* ${vendor.name}\n` +
+        const { blob } = await generatePaymentReceiptCanvas({ entity: vendor, payment: p, bizInfo, labels, lang });
+        const vendorLocName = lang === 'ta' ? (vendor.nameTa || vendor.name) : vendor.name;
+        const textMsg = formatWhatsAppShopHeader(bizInfo, lang) +
+            `*${t('paymentReceipt') || (lang === 'ta' ? 'பணம் பெற்றுக் கொண்டமைக்கான ரசீது' : 'PAYMENT RECEIPT')}*\n` +
+            `*${t('name')}:* ${vendorLocName}\n` +
             `*${t('amount')}:* ₹${p.amount}`;
 
         await openWhatsAppDirect({
@@ -1325,7 +1330,7 @@ const OutsideShop = () => {
 
         const labels = {
             dateLabel: t('date'), nameLabel: t('name'), amountLabel: t('amount'),
-            notesLabel: t('notes'), paymentReceipt: t('paymentReceipt'), thankYou: '🌹 Poovanam 🌹'
+            notesLabel: t('notes'), paymentReceipt: t('paymentReceipt'), thankYou: `🌹 ${t('thankYou')} 🌹`
         };
 
         const { url } = await generatePaymentReceiptCanvas({ entity: vendor, payment: p, bizInfo, labels, lang });
@@ -2185,8 +2190,8 @@ const OutsideShop = () => {
                 totalSalesLabel: (lang === 'ta' ? 'மொத்த கொள்முதல் :' : 'Total Purchase :'),
                 cashRecLabel: (lang === 'ta' ? 'செலுத்திய தொகை :' : 'Total Paid :'),
                 cashLessLabel: (lang === 'ta' ? 'சரிகட்டுதல் :' : 'Adjustments :'),
-                finalBalLabel: t('balance') + ' :', thankYou: '🌹 Poovanam 🌹', sNoLabel: t('sNo') || 'S.No',
-                dateLabel: `${reportFilters.fromDate.split('-').reverse().join('-')} to ${reportFilters.toDate.split('-').reverse().join('-')}`
+                finalBalLabel: t('balance') + ' :', thankYou: `🌹 ${t('thankYou')} 🌹`, sNoLabel: t('sNo') || 'S.No',
+                dateLabel: `${reportFilters.fromDate.split('-').reverse().join('-')} ${lang === 'ta' ? 'முதல்' : 'to'} ${reportFilters.toDate.split('-').reverse().join('-')}`
             };
 
             return { buyer: { ...v, displayId: `V${v.displayId}`, name: lang === 'ta' ? (v.nameTa || v.name) : v.name }, ledgerRows, summary, openingBalance, bizInfo, labels, lang };
@@ -2205,8 +2210,9 @@ const OutsideShop = () => {
 
         const handleWhatsAppVendorLedger = async (v) => {
             const { url, blob } = await generateLedgerCanvas(getVendorLedgerData(v));
-            const textMsg = `🌹 *${bizInfo?.name || 'Poovanam'}* 🌹\n` +
-                `*Vendor Statement - ${v.name}*`;
+            const vLocName = lang === 'ta' ? (v.nameTa || v.name) : v.name;
+            const textMsg = formatWhatsAppShopHeader(bizInfo, lang) +
+                `*${lang === 'ta' ? 'விற்பனையாளர் அறிக்கை' : 'Vendor Statement'} - ${vLocName}*`;
 
             await openWhatsAppDirect({
                 phone: v.contact,
@@ -2632,25 +2638,31 @@ const OutsideShop = () => {
         };
 
         const handlePrintFlowerwise = () => {
-            const biz = bizInfo || { name: 'S.V.M', type: 'SRI VALLI FLOWER MERCHANT', address: 'B-7, FLOWER MARKET, TINDIVANAM.', phone1: '9443247771', phone2: '9952535057' };
+            const biz = bizInfo || {};
+            const phones = getShopPhones(biz);
+            const cellLbl = getCellLabel(lang);
             const printWindow = window.open('', '_blank');
             
-            const rowsHtml = filteredItems.map((item, index) => `
+            const rowsHtml = filteredItems.map((item, index) => {
+                const vObj = vendors.find(v => v.id === item.vendorId || v.name === item.vendorName);
+                const vNameLoc = lang === 'ta' ? (vObj?.nameTa || item.vendorName) : item.vendorName;
+                return `
                 <tr>
                     <td align="center">${index + 1}</td>
                     <td align="center">${item.date.split('-').reverse().join('/')}</td>
-                    <td align="left">${item.vendorName}</td>
+                    <td align="left">${vNameLoc}</td>
                     <td align="left">${lang === 'ta' ? (item.flowerTypeTa || item.flowerType) : item.flowerType}</td>
                     <td align="right">₹${Number(item.price).toFixed(2)}</td>
-                    <td align="right">${Number(item.quantity).toFixed(2)} kg</td>
+                    <td align="right">${Number(item.quantity).toFixed(2)} ${lang === 'ta' ? 'கிலோ' : 'kg'}</td>
                     <td align="right">₹${Number(item.total).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
 
             const content = `
                 <html>
                 <head>
-                    <title>Flowerwise Report - ${flowerwiseFilters.fromDate} to ${flowerwiseFilters.toDate}</title>
+                    <title>${lang === 'ta' ? 'பூக்கள் அறிக்கை' : 'Flowerwise Report'} - ${flowerwiseFilters.fromDate} - ${flowerwiseFilters.toDate}</title>
                     <style>
                         @page { size: auto; margin: 0; }
                         body { font-family: sans-serif; padding: 15mm; line-height: 1.4; margin: 0; font-size: 14px; color: #1e293b; }
@@ -2666,13 +2678,14 @@ const OutsideShop = () => {
                 </head>
                 <body onload="window.print(); window.close();">
                     <div class="header">
-                        <div class="shop-name">${biz.name}</div>
-                        <div style="font-size: 14px; font-weight: 600; color: #475569;">${biz.type || ''}</div>
-                        <div style="font-size: 12px; color: #64748b;">${biz.address || ''}</div>
-                        <div style="font-size: 12px; margin-top: 5px; color: #64748b;">CELL: ${biz.phone1 || ''} | ${biz.phone2 || ''}</div>
+                        ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 12px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
+                        ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
+                        ${biz.type ? `<div style="font-size: 14px; font-weight: 600; color: #475569;">${biz.type}</div>` : ''}
+                        ${biz.address ? `<div style="font-size: 12px; color: #64748b;">${biz.address}</div>` : ''}
+                        ${phones.length > 0 ? `<div style="font-size: 12px; margin-top: 5px; color: #64748b;">${phones.map(p => `${cellLbl}: ${p}`).join(' | ')}</div>` : ''}
                         <div class="title">${lang === 'ta' ? 'பூக்கள் அறிக்கை' : 'FLOWERWISE REPORT'}</div>
                         <div style="font-size: 12px; font-weight: 700; color: #64748b; margin-top: 5px;">
-                            Period: ${flowerwiseFilters.fromDate.split('-').reverse().join('/')} - ${flowerwiseFilters.toDate.split('-').reverse().join('/')}
+                            ${lang === 'ta' ? 'கால அளவு' : 'Period'}: ${flowerwiseFilters.fromDate.split('-').reverse().join('/')} - ${flowerwiseFilters.toDate.split('-').reverse().join('/')}
                         </div>
                     </div>
                     <table>

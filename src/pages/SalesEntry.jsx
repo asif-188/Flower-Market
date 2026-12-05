@@ -3,7 +3,7 @@ import { Plus, Trash2, Printer, MessageCircle, Pencil, History, Clock } from 'lu
 import { saveSale, updateSaleEntry, subscribeToCollection, deleteSaleEntry, logHistoryAction, savePaymentReminder, db } from '../utils/storage';
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
-import { generateBuyerReceiptCanvas, parseMottoLines } from '../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect } from '../utils/whatsappHelper';
@@ -122,15 +122,8 @@ const SalesEntry = () => {
     const [allSales, setAllSales] = useState([]);
     const [allPayments, setAllPayments] = useState([]);
     
-    // settings fallback from profile
-    const settings = tenantData || { 
-        motto: 'SRI RAMA JAYAM', 
-        name: 'S.V.M', 
-        type: 'SRI VALLI FLOWER MERCHANT', 
-        address: 'B-7, FLOWER MARKET, TINDIVANAM.', 
-        phone1: '9443247771', 
-        phone2: '9952535057' 
-    };
+    // settings from profile (no hardcoded defaults)
+    const settings = tenantData || {};
     
     const [buyerId, setBuyerId] = useState('');
     const [date, setDate]       = useState(new Date().toLocaleDateString('en-CA'));
@@ -339,13 +332,21 @@ const SalesEntry = () => {
         const { oldBalance, cashRec, cashLess, todayTotal } = financialStats;
 
         try {
+            const buyerDisplayName = lang === 'ta' ? (buyer.nameTa || buyer.name) : buyer.name;
+            const localizedItems = activeBuyerEntries.flatMap(s => (s.items || []).map(item => {
+                const masterFlower = flowers.find(f => f.name?.trim().toLowerCase() === item.flowerType?.trim().toLowerCase());
+                return {
+                    ...item,
+                    flowerTypeTa: item.flowerTypeTa || masterFlower?.taName || item.flowerType
+                };
+            }));
             const { blob, url } = await generateBuyerReceiptCanvas({
                 buyer: {
                     id: buyer.id,
                     displayId: buyer.displayId,
-                    name: lang === 'ta' ? (buyer.nameTa || buyer.name) : buyer.name,
+                    name: buyerDisplayName,
                 },
-                salesItems: activeBuyerEntries.flatMap(s => s.items || []),
+                salesItems: localizedItems,
                 salesTotal: todayTotal,
                 paymentsTotal: cashRec,
                 cashLess: cashLess,
@@ -360,11 +361,12 @@ const SalesEntry = () => {
                     particulars: t('particulars'), weight: t('weight'), rate: t('rate'),
                     total: t('total'), grandTotalLabel: t('balance'), sNo: t('sNo'),
                     salesLabel: t('sales'), totalSalesLabel: t('totalSales'),
+                    thankYou: `🌹 ${t('thankYou')} 🌹`,
                 }
             });
 
-            const textMsg = `🌹 *${settings?.name || 'Poovanam'}* 🌹\n` +
-                `*${t('name')}:* ${buyer.name}\n` +
+            const textMsg = formatWhatsAppShopHeader(settings, lang) +
+                `*${t('name')}:* ${buyerDisplayName}\n` +
                 `*${t('date')}:* ${date.split('-').reverse().join('/')}\n` +
                 `*${t('totalSales')}:* ₹${todayTotal}\n` +
                 `*${t('balance')}:* ₹${oldBalance - cashRec - cashLess + todayTotal}`;
@@ -731,15 +733,25 @@ const SalesEntry = () => {
                 ))}
 
                 {/* 2. Shop Info Box */}
-                <div style={{ border: '2px solid #000', padding: '15px', textAlign: 'center', marginBottom: '10px', position: 'relative' }}>
-                    <h1 style={{ fontSize: '48px', fontWeight: '900', margin: '0 0 5px 0' }}>{settings.name || 'S.V.M'}</h1>
-                    <div style={{ fontSize: '20px', fontWeight: 'bold', textTransform: 'uppercase' }}>{settings.type || 'SRI VALLI FLOWER MERCHANT'}</div>
-                    <div style={{ fontSize: '16px' }}>{settings.address || 'B-7, FLOWER MARKET, TINDIVANAM.'}</div>
-                    <div style={{ borderTop: '1px solid #000', marginTop: '10px', paddingTop: '5px', display: 'flex', justifyContent: 'space-between', fontSize: '16px', fontWeight: 'bold' }}>
-                        <span>CELL : {settings.phone1 || '9443247771'}</span>
-                        <span>CELL : {settings.phone2 || '9952535057'}</span>
-                    </div>
-                </div>
+                {(() => {
+                    const phones = getShopPhones(settings);
+                    const cellLbl = getCellLabel(lang);
+                    if (!settings.name && !settings.type && !settings.address && phones.length === 0) return null;
+                    return (
+                        <div style={{ border: '2px solid #000', padding: '15px', textAlign: 'center', marginBottom: '10px', position: 'relative' }}>
+                            {settings.name && <h1 style={{ fontSize: '48px', fontWeight: '900', margin: '0 0 5px 0' }}>{settings.name}</h1>}
+                            {settings.type && <div style={{ fontSize: '20px', fontWeight: 'bold', textTransform: 'uppercase' }}>{settings.type}</div>}
+                            {settings.address && <div style={{ fontSize: '16px' }}>{settings.address}</div>}
+                            {phones.length > 0 && (
+                                <div style={{ borderTop: '1px solid #000', marginTop: '10px', paddingTop: '5px', display: 'flex', justifyContent: phones.length === 1 ? 'center' : 'space-between', fontSize: '16px', fontWeight: 'bold' }}>
+                                    {phones.map((p, idx) => (
+                                        <span key={idx}>{cellLbl} : {p}</span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
 
                 {/* 3. Sales | Date Row */}
                 <div style={{ border: '2px solid #000', display: 'flex', justifyContent: 'space-between', padding: '8px 15px', fontWeight: 'bold', fontSize: '18px', marginBottom: '10px' }}>
@@ -750,7 +762,7 @@ const SalesEntry = () => {
                 {/* 4. Customer & Balance Box */}
                 <div style={{ border: '2px solid #000', display: 'grid', gridTemplateColumns: '1fr 280px', marginBottom: '10px' }}>
                     <div style={{ padding: '15px', display: 'flex', flexDirection: 'column', gap: '8px', borderRight: '2px solid #000' }}>
-                        <div style={{ fontWeight: 'bold', fontSize: '18px' }}>CODE : {buyers.find(b => b.id === buyerId)?.displayId || '---'}</div>
+                        <div style={{ fontWeight: 'bold', fontSize: '18px' }}>{lang === 'ta' ? 'குறியீடு' : 'CODE'} : {buyers.find(b => b.id === buyerId)?.displayId || '---'}</div>
                         <div style={{ fontWeight: 'bold', fontSize: '18px', textTransform: 'uppercase' }}>{t('name')} : {lang === 'ta' ? (buyers.find(b => b.id === buyerId)?.nameTa || buyers.find(b => b.id === buyerId)?.name) : buyers.find(b => b.id === buyerId)?.name}</div>
                     </div>
                     <div>
@@ -783,7 +795,7 @@ const SalesEntry = () => {
                         {dailyEntries.filter(s => s.buyerId === buyerId).map((s, i) => (
                             <tr key={i}>
                                 <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{i + 1}</td>
-                                <td style={{ border: '1px solid #000', padding: '8px', fontWeight: 'bold' }}>{lang === 'ta' ? (s.items[0].flowerTypeTa || s.items[0].flowerType) : s.items[0].flowerType}</td>
+                                <td style={{ border: '1px solid #000', padding: '8px', fontWeight: 'bold' }}>{(() => { const masterF = flowers.find(f => f.name?.trim().toLowerCase() === s.items[0].flowerType?.trim().toLowerCase()); return lang === 'ta' ? (s.items[0].flowerTypeTa || masterF?.taName || s.items[0].flowerType) : s.items[0].flowerType; })()}</td>
                                 <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{parseFloat(s.items[0].quantity).toFixed(2)}</td>
                                 <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{s.items[0].price}</td>
                                 <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right', fontWeight: 'bold' }}>{Number(s.grandTotal).toLocaleString('en-IN')}</td>
@@ -799,7 +811,7 @@ const SalesEntry = () => {
                 </div>
 
                 {/* 7. Footer */}
-                <div style={{ textAlign: 'center', fontSize: '22px', fontWeight: 'bold' }}>🌹 நன்றி (Thank You) 🌹</div>
+                <div style={{ textAlign: 'center', fontSize: '22px', fontWeight: 'bold' }}>🌹 {t('thankYou')} 🌹</div>
             </div>
 
         </div>
