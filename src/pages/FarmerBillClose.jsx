@@ -6,7 +6,7 @@ import { collection, query, where, getDocs, doc, updateDoc, increment, deleteDoc
 import { jsPDF } from 'jspdf';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, loadMsvgEmblemImage } from '../utils/receiptCanvas';
 
 /* ── Style Tokens (matching Outside Shop & Sales Report layout) ── */
 const INPUT_S = {
@@ -134,8 +134,9 @@ const FarmerBillClose = () => {
         return name;
     };
 
-    const generateFarmerStatementCanvas = (previewData, tenantData, statementRows, lang) => {
+    const generateFarmerStatementCanvas = async (previewData, tenantData, statementRows, lang) => {
         const isTa = lang === 'ta';
+        const emblemImg = isMsvgTenant(tenantData) ? await loadMsvgEmblemImage() : null;
         const farmerNameLoc = getLocalizedFarmerName(previewData);
         
         const lbl = {
@@ -164,10 +165,12 @@ const FarmerBillClose = () => {
         const tableH = (numRows + 2) * rowH;
         const H = 220 + tableH + 160;
 
+        const DPI = 2;
         const canvas = document.createElement('canvas');
-        canvas.width = W;
-        canvas.height = H;
+        canvas.width = W * DPI;
+        canvas.height = H * DPI;
         const ctx = canvas.getContext('2d');
+        ctx.scale(DPI, DPI);
 
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, W, H);
@@ -177,6 +180,16 @@ const FarmerBillClose = () => {
         ctx.strokeRect(PAD, PAD, W - 2 * PAD, H - 2 * PAD);
 
         let y = PAD + 26;
+
+        if (emblemImg) {
+            const eH = 68;
+            const eW = eH * (emblemImg.width / emblemImg.height);
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(emblemImg, PAD + 14, PAD + 10, eW, eH);
+            ctx.restore();
+        }
 
         ctx.fillStyle = '#000000';
         const mottoLines = parseMottoLines(tenantData?.motto);
@@ -1086,7 +1099,8 @@ const FarmerBillClose = () => {
                 </head>
                 <body>
                     <div class="bill-box">
-                        <div class="header">
+                        <div class="header" style="position: relative; ${isMsvgTenant(tenantData) ? 'min-height: 74px;' : ''}">
+                            ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 4px; top: 0; height: 68px; width: auto; object-fit: contain;" />` : ''}
                             ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 11px; font-style: italic;">${l}</div>`).join('')}
                             ${tenantData?.type ? `<div class="title">${tenantData.type}</div>` : ''}
                             ${(() => {
@@ -1175,11 +1189,11 @@ const FarmerBillClose = () => {
         printWindow.document.close();
     };
 
-    const handlePDFDownload = () => {
+    const handlePDFDownload = async () => {
         if (!previewData) return;
         try {
             const statementRows = buildStatementRows(previewData.detailedItems, previewData.detailedPayments);
-            const canvas = generateFarmerStatementCanvas(previewData, tenantData, statementRows, lang);
+            const canvas = await generateFarmerStatementCanvas(previewData, tenantData, statementRows, lang);
             
             const imgData = canvas.toDataURL('image/png');
             const doc = new jsPDF('p', 'mm', 'a4');
@@ -1650,7 +1664,10 @@ Thank you!`;
                             <div className="print-area" style={{ padding: '24px', overflowY: 'auto', flex: 1, fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#000', boxSizing: 'border-box', width: '100%', background: '#f8fafc', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
                                 <div style={{ background: '#fff', border: '1.5px solid #000', width: '100%', maxWidth: '650px', padding: '24px', boxSizing: 'border-box', height: 'fit-content' }}>
                                     {/* Letterhead */}
-                                    <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+                                    <div style={{ position: 'relative', textAlign: 'center', marginBottom: '16px', minHeight: isMsvgTenant(tenantData) ? '76px' : undefined }}>
+                                        {isMsvgTenant(tenantData) && (
+                                            <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '0', top: '0', height: '70px', width: 'auto', objectFit: 'contain' }} />
+                                        )}
                                         {parseMottoLines(tenantData?.motto).map((l, idx) => (
                                             <p key={idx} style={{ fontSize: '11px', fontStyle: 'italic', color: '#000', margin: '0 0 2px 0' }}>{l}</p>
                                         ))}

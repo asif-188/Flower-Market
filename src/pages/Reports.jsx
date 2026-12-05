@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { fetchCollectionOnce, db } from '../utils/storage';
 import { doc, getDoc } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
-import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -323,7 +323,8 @@ const Reports = () => {
             </head>
             <body onload="window.print(); window.close();">
                 <div class="print-wrapper">
-                    <div class="header">
+                    <div class="header" style="position: relative; ${isMsvgTenant(bizInfo) ? 'min-height: 110px;' : ''}">
+                        ${isMsvgTenant(bizInfo) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 95px; width: auto; object-fit: contain;" />` : ''}
                         ${parseMottoLines(bizInfo.motto).map(line => `<div style="font-size: 18px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                         ${bizInfo.name ? `<div class="shop-name">${bizInfo.name}</div>` : ''}
                         ${bizInfo.type ? `<div style="font-size: 22px; font-weight: 800;">${bizInfo.type}</div>` : ''}

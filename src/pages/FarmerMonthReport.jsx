@@ -5,7 +5,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
 import WhatsAppIcon from '../components/WhatsAppIcon';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -243,7 +243,10 @@ const FarmerMonthReport = () => {
                 <body>
                     <table class="letterhead">
                         <tr>
-                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}</td>
+                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">
+                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="height: 64px; width: auto; object-fit: contain; display: block; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}
+                            </td>
                             <td style="width: 50%; text-align: center;">
                                 ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
                                 ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}
@@ -344,7 +347,10 @@ const FarmerMonthReport = () => {
                 <body>
                     <table class="letterhead">
                         <tr>
-                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}</td>
+                            <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">
+                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="height: 64px; width: auto; object-fit: contain; display: block; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}
+                            </td>
                             <td style="width: 50%; text-align: center;">
                                 ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
                                 ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}

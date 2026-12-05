@@ -49,6 +49,54 @@ export function formatWhatsAppShopHeader(bizInfo = {}, lang = 'en') {
     return lines.length > 0 ? lines.join('\n') + '\n' : '';
 }
 
+export function isMsvgTenant(bizInfo = {}) {
+    const tid = String(
+        bizInfo?.tenantId ||
+        bizInfo?.username ||
+        (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('fm_tenantId') : '') ||
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('fm_tenantId') : '') ||
+        ''
+    ).trim().toLowerCase();
+    const shopName = String(bizInfo?.name || bizInfo?.shopName || '').trim().toLowerCase();
+    return tid === 'msvg' || tid.startsWith('msvg_') || shopName === 'msvg';
+}
+
+export function getMsvgEmblemUrl() {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+        return `${window.location.origin}/msvg-emblem.png?v=3`;
+    }
+    return '/msvg-emblem.png?v=3';
+}
+
+let _msvgEmblemPromise = null;
+export function loadMsvgEmblemImage() {
+    if (typeof Image === 'undefined') return Promise.resolve(null);
+    if (!_msvgEmblemPromise) {
+        _msvgEmblemPromise = new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => {
+                _msvgEmblemPromise = null;
+                resolve(null);
+            };
+            img.src = getMsvgEmblemUrl();
+        });
+    }
+    return _msvgEmblemPromise;
+}
+
+function drawEmblemTopLeft(ctx, img, x, y, maxH) {
+    if (!img || !img.width || !img.height) return;
+    const drawH = Math.max(40, maxH);
+    const drawW = drawH * (img.width / img.height);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, x, y, drawW, drawH);
+    ctx.restore();
+}
+
 export async function generateBuyerReceiptCanvas({
     buyer,
     salesItems    = [],
@@ -105,7 +153,8 @@ export async function generateBuyerReceiptCanvas({
     const mottoLines = motto ? parseMottoLines(motto) : [];
     const mottoH = mottoLines.length > 0 ? (mottoLines.length * 30 + 10) : 0;
 
-    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -113,17 +162,19 @@ export async function generateBuyerReceiptCanvas({
         if (type) boxH += 36;
         if (address) boxH += 30;
         if (phones.length > 0) boxH += 34;
-        boxH = Math.max(70, boxH);
+        boxH = Math.max(emblemImg ? 130 : 70, boxH);
     }
 
     // ── Calculate Height ──
     const rowsCount = salesItems.length;
     const H = PAD + mottoH + boxH + 45 + 160 + 45 + (rowsCount * LINE_H) + 70 + 85 + noteExtraH + 55;
 
+    const DPI     = 2;
     const canvas  = document.createElement('canvas');
-    canvas.width  = W;
-    canvas.height = H;
+    canvas.width  = W * DPI;
+    canvas.height = H * DPI;
     const ctx     = canvas.getContext('2d');
+    ctx.scale(DPI, DPI);
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
@@ -177,21 +228,25 @@ export async function generateBuyerReceiptCanvas({
     if (hasShopBox) {
         const boxY = y;
         rect(PAD, boxY, W - PAD*2, boxH);
+        if (emblemImg) {
+            drawEmblemTopLeft(ctx, emblemImg, PAD + 14, boxY + 10, Math.min(boxH - 20, 125));
+        }
+        const textMaxW = W - PAD*2 - (emblemImg ? 200 : 30);
         let curY = boxY + 15;
         if (name) {
             ctx.font = '900 72px serif';
             ctx.fillStyle = '#000';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(name, W/2, curY + 40, W - PAD*2 - 30);
+            ctx.fillText(name, W/2, curY + 40, textMaxW);
             curY += 85;
         }
         if (type) {
-            drawText(type, W/2, curY + 14, { size: 26, weight: '700', align: 'center', maxWidth: W - PAD*2 - 30 });
+            drawText(type, W/2, curY + 14, { size: 26, weight: '700', align: 'center', maxWidth: textMaxW });
             curY += 36;
         }
         if (address) {
-            drawText(address, W/2, curY + 12, { size: 20, align: 'center', maxWidth: W - PAD*2 - 30 });
+            drawText(address, W/2, curY + 12, { size: 20, align: 'center', maxWidth: textMaxW });
             curY += 30;
         }
         if (phones.length === 1) {
@@ -386,6 +441,7 @@ export async function generateLedgerCanvas({
     const phones  = getShopPhones(bizInfo);
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
+    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
 
     // Compute exact header height so single-page & multi-page layouts align cleanly
     let headerStartOffset = 30;
@@ -393,8 +449,9 @@ export async function generateLedgerCanvas({
     if (name) headerStartOffset += 45;
     if (type) headerStartOffset += 28;
     if (address) headerStartOffset += 32;
+    if (emblemImg) headerStartOffset = Math.max(headerStartOffset, 145);
     if (phones.length > 0) headerStartOffset += 18 + 22 + 24;
-    else if (name || type || address) headerStartOffset += 16;
+    else if (name || type || address || emblemImg) headerStartOffset += 16;
     headerStartOffset += 40 + 28; // statementTitle + customerNo/date row
 
     const fmtNum = (n, dec = 0) =>
@@ -480,10 +537,12 @@ export async function generateLedgerCanvas({
         // Draw each page
         const pagePromises = pagesLayout.map((pLayout, pageIdx) => {
             return new Promise((resolve) => {
+                const DPI = 2;
                 const canvas = document.createElement('canvas');
-                canvas.width = W;
-                canvas.height = PAGE_H;
+                canvas.width = W * DPI;
+                canvas.height = PAGE_H * DPI;
                 const ctx = canvas.getContext('2d');
+                ctx.scale(DPI, DPI);
                 
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, W, PAGE_H);
@@ -569,25 +628,30 @@ export async function generateLedgerCanvas({
                 let y = 30;
                 if (pLayout.isFirst) {
                     // Full Header
+                    if (emblemImg) {
+                        drawEmblemTopLeft(ctx, emblemImg, PAD + 10, 20, 110);
+                    }
+                    const ledgerTextMaxW = W - PAD*2 - (emblemImg ? 180 : 0);
                     if (mottoLines.length > 0) {
                         mottoLines.forEach(line => {
-                            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center' });
+                            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
                             y += 26;
                         });
                         y += 8;
                     }
                     if (name) {
-                        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 });
+                        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: ledgerTextMaxW });
                         y += 45;
                     }
                     if (type) {
-                        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: W - PAD*2 });
+                        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
                         y += 28;
                     }
                     if (address) {
-                        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: W - PAD*2 });
+                        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: ledgerTextMaxW });
                         y += 32;
                     }
+                    if (emblemImg) y = Math.max(y, 145);
 
                     // Phones
                     if (phones.length > 0) {
@@ -602,7 +666,7 @@ export async function generateLedgerCanvas({
                         y += 22;
                         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
                         y += 24;
-                    } else if (name || type || address) {
+                    } else if (name || type || address || emblemImg) {
                         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
                         y += 16;
                     }
@@ -720,10 +784,12 @@ export async function generateLedgerCanvas({
     }
 
     const H = headerStartOffset + 60 + 3 + 2 + 40 + ((ledgerRows.length + 1) * LINE_H) + 30 + 130 + 20 + 55 + 55;
+    const DPI     = 2;
     const canvas  = document.createElement('canvas');
-    canvas.width  = W;
-    canvas.height = H;
+    canvas.width  = W * DPI;
+    canvas.height = H * DPI;
     const ctx     = canvas.getContext('2d');
+    ctx.scale(DPI, DPI);
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
@@ -765,25 +831,30 @@ export async function generateLedgerCanvas({
     let y = 30;
 
     // Header
+    if (emblemImg) {
+        drawEmblemTopLeft(ctx, emblemImg, PAD + 10, 20, 110);
+    }
+    const ledgerTextMaxW = W - PAD*2 - (emblemImg ? 180 : 0);
     if (mottoLines.length > 0) {
         mottoLines.forEach(line => {
-            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center' });
+            drawText(line, W/2, y, { size: 20, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
             y += 26;
         });
         y += 8;
     }
     if (name) {
-        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 });
+        drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: ledgerTextMaxW });
         y += 45;
     }
     if (type) {
-        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: W - PAD*2 });
+        drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
         y += 28;
     }
     if (address) {
-        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: W - PAD*2 });
+        drawText(address, W/2, y, { size: 20, align: 'center', maxWidth: ledgerTextMaxW });
         y += 32;
     }
+    if (emblemImg) y = Math.max(y, 145);
 
     // Phones
     if (phones.length > 0) {
@@ -798,7 +869,7 @@ export async function generateLedgerCanvas({
         y += 22;
         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
         y += 24;
-    } else if (name || type || address) {
+    } else if (name || type || address || emblemImg) {
         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
         y += 16;
     }
@@ -958,7 +1029,8 @@ export async function generatePaymentReceiptCanvas({
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -966,7 +1038,7 @@ export async function generatePaymentReceiptCanvas({
         if (type) boxH += 34;
         if (address) boxH += 28;
         if (phones.length > 0) boxH += 30;
-        boxH = Math.max(60, boxH);
+        boxH = Math.max(emblemImg ? 115 : 60, boxH);
     }
 
     const mottoH = mottoLines.length > 0 ? (mottoLines.length * 32 + 15) : 0;
@@ -974,10 +1046,12 @@ export async function generatePaymentReceiptCanvas({
     const PAD = 50;
     const H = 50 + mottoH + (hasShopBox ? boxH + 25 : 0) + 50 + 210 + 90;
 
+    const DPI = 2;
     const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = W * DPI;
+    canvas.height = H * DPI;
     const ctx = canvas.getContext('2d');
+    ctx.scale(DPI, DPI);
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
@@ -1004,17 +1078,21 @@ export async function generatePaymentReceiptCanvas({
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 2;
         ctx.strokeRect(PAD, y, W - PAD*2, boxH);
+        if (emblemImg) {
+            drawEmblemTopLeft(ctx, emblemImg, PAD + 12, y + 8, Math.min(boxH - 16, 110));
+        }
+        const boxTextMaxW = W - PAD*2 - (emblemImg ? 170 : 20);
         let curY = y + 12;
         if (name) {
-            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });
             curY += 62;
         }
         if (type) {
-            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: boxTextMaxW });
             curY += 34;
         }
         if (address) {
-            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: boxTextMaxW });
             curY += 28;
         }
         if (phones.length === 1) {
@@ -1087,7 +1165,8 @@ export async function generatePurchaseReceiptCanvas({
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const hasShopBox = Boolean(name || type || address || phones.length > 0);
+    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -1095,7 +1174,7 @@ export async function generatePurchaseReceiptCanvas({
         if (type) boxH += 34;
         if (address) boxH += 28;
         if (phones.length > 0) boxH += 30;
-        boxH = Math.max(60, boxH);
+        boxH = Math.max(emblemImg ? 115 : 60, boxH);
     }
 
     const mottoH = mottoLines.length > 0 ? (mottoLines.length * 32 + 15) : 0;
@@ -1104,10 +1183,12 @@ export async function generatePurchaseReceiptCanvas({
     const PAD = 50;
     const H = 50 + mottoH + (hasShopBox ? boxH + 40 : 0) + 60 + 40 + 60 + 40 + (items.length * 40) + 20 + 50 + 130;
 
+    const DPI = 2;
     const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = W * DPI;
+    canvas.height = H * DPI;
     const ctx = canvas.getContext('2d');
+    ctx.scale(DPI, DPI);
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
@@ -1134,17 +1215,21 @@ export async function generatePurchaseReceiptCanvas({
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 2;
         ctx.strokeRect(PAD, y, W - PAD*2, boxH);
+        if (emblemImg) {
+            drawEmblemTopLeft(ctx, emblemImg, PAD + 12, y + 8, Math.min(boxH - 16, 110));
+        }
+        const boxTextMaxW = W - PAD*2 - (emblemImg ? 170 : 20);
         let curY = y + 12;
         if (name) {
-            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });
             curY += 62;
         }
         if (type) {
-            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: boxTextMaxW });
             curY += 34;
         }
         if (address) {
-            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: W - PAD*2 - 20 });
+            drawText(address, W/2, curY + 12, { size: 18, align: 'center', maxWidth: boxTextMaxW });
             curY += 28;
         }
         if (phones.length === 1) {
