@@ -4,7 +4,7 @@ import { db, subscribeToCollection, saveOutsidePurchase, saveVendor, deleteVendo
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc, collection, addDoc, getDoc, deleteField } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import * as XLSX from 'xlsx';
-import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
+import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -1206,7 +1206,7 @@ const OutsideShop = () => {
             <div class="bill-page ${isTwelve ? 'twelve' : ''}">
                 <div class="box">
                     <div class="header" style="position: relative; margin-bottom: ${isTwelve ? '5px' : '10px'};">
-                        ${isMsvgTenant(bizInfo) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 2px; top: 0; height: ${isTwelve ? '24px' : '32px'}; width: auto; object-fit: contain;" />` : ''}
+                        ${isMsvgTenant(bizInfo) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 2px; top: 0; height: ${isTwelve ? '24px' : '32px'}; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 2px; top: 0; height: ${isTwelve ? '22px' : '30px'}; width: auto; object-fit: contain;" />` : ''}
                         <h1 style="margin:0; font-size: ${isTwelve ? '11px' : '14px'};">${lang === 'ta' ? 'வெளிக்கடை கொள்முதல் பில்' : 'OUTSIDE PURCHASE BILL'}</h1>
                         ${parseMottoLines(bizInfo.motto).map(line => `<p style="margin:0; font-size: ${isTwelve ? '8px' : '10px'}; font-style: italic; opacity: 0.8;">${line}</p>`).join('')}
                         ${bizInfo.name ? `<p style="margin:1px 0; font-size: ${isTwelve ? '9px' : '11px'}; font-weight: 900;">${bizInfo.name}</p>` : ''}
@@ -2679,7 +2679,7 @@ const OutsideShop = () => {
                 </head>
                 <body onload="window.print(); window.close();">
                     <div class="header" style="position: relative; ${isMsvgTenant(biz) ? 'min-height: 95px;' : ''}">
-                        ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" />` : ''}
+                        ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''}
                         ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 12px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                         ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
                         ${biz.type ? `<div style="font-size: 14px; font-weight: 600; color: #475569;">${biz.type}</div>` : ''}

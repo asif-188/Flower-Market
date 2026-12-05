@@ -68,22 +68,36 @@ export function getMsvgEmblemUrl() {
     return '/msvg-emblem.png?v=3';
 }
 
-let _msvgEmblemPromise = null;
-export function loadMsvgEmblemImage() {
+export function getMsvgRightEmblemUrl() {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+        return `${window.location.origin}/msvg-right-emblem.png?v=1`;
+    }
+    return '/msvg-right-emblem.png?v=1';
+}
+
+function loadImageCached(cacheKey, url) {
     if (typeof Image === 'undefined') return Promise.resolve(null);
-    if (!_msvgEmblemPromise) {
-        _msvgEmblemPromise = new Promise((resolve) => {
+    if (!loadImageCached[cacheKey]) {
+        loadImageCached[cacheKey] = new Promise((resolve) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => {
-                _msvgEmblemPromise = null;
+                loadImageCached[cacheKey] = null;
                 resolve(null);
             };
-            img.src = getMsvgEmblemUrl();
+            img.src = url;
         });
     }
-    return _msvgEmblemPromise;
+    return loadImageCached[cacheKey];
+}
+
+export function loadMsvgEmblemImage() {
+    return loadImageCached('_left', getMsvgEmblemUrl());
+}
+
+export function loadMsvgRightEmblemImage() {
+    return loadImageCached('_right', getMsvgRightEmblemUrl());
 }
 
 function drawEmblemTopLeft(ctx, img, x, y, maxH) {
@@ -94,6 +108,17 @@ function drawEmblemTopLeft(ctx, img, x, y, maxH) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, x, y, drawW, drawH);
+    ctx.restore();
+}
+
+function drawEmblemTopRight(ctx, img, rightEdgeX, y, maxH) {
+    if (!img || !img.width || !img.height) return;
+    const drawH = Math.max(40, maxH);
+    const drawW = drawH * (img.width / img.height);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, rightEdgeX - drawW, y, drawW, drawH);
     ctx.restore();
 }
 
@@ -153,8 +178,11 @@ export async function generateBuyerReceiptCanvas({
     const mottoLines = motto ? parseMottoLines(motto) : [];
     const mottoH = mottoLines.length > 0 ? (mottoLines.length * 30 + 10) : 0;
 
-    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
+    const isMsvg = isMsvgTenant(bizInfo);
+    const [emblemImg, rightEmblemImg] = isMsvg
+        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+        : [null, null];
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -231,7 +259,10 @@ export async function generateBuyerReceiptCanvas({
         if (emblemImg) {
             drawEmblemTopLeft(ctx, emblemImg, PAD + 14, boxY + 10, Math.min(boxH - 20, 125));
         }
-        const textMaxW = W - PAD*2 - (emblemImg ? 200 : 30);
+        if (rightEmblemImg) {
+            drawEmblemTopRight(ctx, rightEmblemImg, W - PAD - 14, boxY + 10, Math.min(boxH - 20, 110));
+        }
+        const textMaxW = W - PAD*2 - ((emblemImg || rightEmblemImg) ? 240 : 30);
         let curY = boxY + 15;
         if (name) {
             ctx.font = '900 72px serif';
@@ -441,7 +472,10 @@ export async function generateLedgerCanvas({
     const phones  = getShopPhones(bizInfo);
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
-    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
+    const isMsvg = isMsvgTenant(bizInfo);
+    const [emblemImg, rightEmblemImg] = isMsvg
+        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+        : [null, null];
 
     // Compute exact header height so single-page & multi-page layouts align cleanly
     let headerStartOffset = 30;
@@ -631,7 +665,10 @@ export async function generateLedgerCanvas({
                     if (emblemImg) {
                         drawEmblemTopLeft(ctx, emblemImg, PAD + 10, 20, 110);
                     }
-                    const ledgerTextMaxW = W - PAD*2 - (emblemImg ? 180 : 0);
+                    if (rightEmblemImg) {
+                        drawEmblemTopRight(ctx, rightEmblemImg, W - PAD - 10, 20, 100);
+                    }
+                    const ledgerTextMaxW = W - PAD*2 - ((emblemImg || rightEmblemImg) ? 230 : 0);
                     if (mottoLines.length > 0) {
                         mottoLines.forEach(line => {
                             drawText(line, W/2, y, { size: 20, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
@@ -834,7 +871,10 @@ export async function generateLedgerCanvas({
     if (emblemImg) {
         drawEmblemTopLeft(ctx, emblemImg, PAD + 10, 20, 110);
     }
-    const ledgerTextMaxW = W - PAD*2 - (emblemImg ? 180 : 0);
+    if (rightEmblemImg) {
+        drawEmblemTopRight(ctx, rightEmblemImg, W - PAD - 10, 20, 100);
+    }
+    const ledgerTextMaxW = W - PAD*2 - ((emblemImg || rightEmblemImg) ? 230 : 0);
     if (mottoLines.length > 0) {
         mottoLines.forEach(line => {
             drawText(line, W/2, y, { size: 20, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
@@ -1029,8 +1069,11 @@ export async function generatePaymentReceiptCanvas({
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
+    const isMsvg = isMsvgTenant(bizInfo);
+    const [emblemImg, rightEmblemImg] = isMsvg
+        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+        : [null, null];
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -1081,7 +1124,10 @@ export async function generatePaymentReceiptCanvas({
         if (emblemImg) {
             drawEmblemTopLeft(ctx, emblemImg, PAD + 12, y + 8, Math.min(boxH - 16, 110));
         }
-        const boxTextMaxW = W - PAD*2 - (emblemImg ? 170 : 20);
+        if (rightEmblemImg) {
+            drawEmblemTopRight(ctx, rightEmblemImg, W - PAD - 12, y + 10, Math.min(boxH - 20, 96));
+        }
+        const boxTextMaxW = W - PAD*2 - ((emblemImg || rightEmblemImg) ? 220 : 20);
         let curY = y + 12;
         if (name) {
             drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });
@@ -1165,8 +1211,11 @@ export async function generatePurchaseReceiptCanvas({
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const emblemImg = isMsvgTenant(bizInfo) ? await loadMsvgEmblemImage() : null;
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg);
+    const isMsvg = isMsvgTenant(bizInfo);
+    const [emblemImg, rightEmblemImg] = isMsvg
+        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+        : [null, null];
+    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
@@ -1218,7 +1267,10 @@ export async function generatePurchaseReceiptCanvas({
         if (emblemImg) {
             drawEmblemTopLeft(ctx, emblemImg, PAD + 12, y + 8, Math.min(boxH - 16, 110));
         }
-        const boxTextMaxW = W - PAD*2 - (emblemImg ? 170 : 20);
+        if (rightEmblemImg) {
+            drawEmblemTopRight(ctx, rightEmblemImg, W - PAD - 12, y + 10, Math.min(boxH - 20, 96));
+        }
+        const boxTextMaxW = W - PAD*2 - ((emblemImg || rightEmblemImg) ? 220 : 20);
         let curY = y + 12;
         if (name) {
             drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });

@@ -5,7 +5,7 @@ import { doc, updateDoc, increment } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { Check, Edit3, Save } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
-import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
 import * as XLSX from 'xlsx';
 
 const fmt = (n) =>
@@ -311,7 +311,7 @@ const DailyReport = () => {
             </head>
             <body onload="window.print(); window.close();">
                 <div class="header" style="position: relative; ${isMsvgTenant(biz) ? 'min-height: 100px;' : ''}">
-                    ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" />` : ''}
+                    ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''}
                     ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 14px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                     ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
                     ${biz.type ? `<div style="font-size: 16px; font-weight: 700;">${biz.type}</div>` : ''}

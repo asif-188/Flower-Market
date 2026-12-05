@@ -3,7 +3,7 @@ import { Save, CheckCircle2, Lock, Unlock, ShieldAlert } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
 import { db, COLLECTIONS } from '../utils/storage';
 import { doc, setDoc } from 'firebase/firestore';
-import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
 import { LangContext } from '../components/Layout';
 
 const DEFAULTS = {
@@ -166,7 +166,10 @@ const Settings = () => {
             {/* Preview box — letterhead style */}
             <div style={{ position: 'relative', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: isMsvgTenant({ ...form, tenantId }) ? '16px 64px' : '16px 20px', marginBottom: '24px', textAlign: 'center', fontFamily: 'serif', minHeight: isMsvgTenant({ ...form, tenantId }) ? '88px' : undefined }}>
                 {isMsvgTenant({ ...form, tenantId }) && (
-                    <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '66px', width: 'auto', objectFit: 'contain' }} />
+                    <>
+                        <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '66px', width: 'auto', objectFit: 'contain' }} />
+                        <img src={getMsvgRightEmblemUrl()} alt="" style={{ position: 'absolute', right: '12px', top: '12px', height: '60px', width: 'auto', objectFit: 'contain' }} />
+                    </>
                 )}
                 {(() => {
                     const phones = getShopPhones(form);

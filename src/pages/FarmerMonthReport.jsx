@@ -5,7 +5,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
 import WhatsAppIcon from '../components/WhatsAppIcon';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -254,7 +254,10 @@ const FarmerMonthReport = () => {
                                 ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                                 <div style="font-size: 15px; font-weight: bold; margin-top: 8px;">${isTa ? 'இறுதி அறிக்கை' : 'Final Report'}</div>
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">
+                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgRightEmblemUrl()}" alt="" style="height: 60px; width: auto; object-fit: contain; display: block; margin-left: auto; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}
+                            </td>
                         </tr>
                     </table>
                     
@@ -357,7 +360,10 @@ const FarmerMonthReport = () => {
                                 ${tenantData?.type ? `<div class="shop-subtitle">${tenantData.type}</div>` : ''}
                                 ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">
+                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgRightEmblemUrl()}" alt="" style="height: 60px; width: auto; object-fit: contain; display: block; margin-left: auto; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}
+                            </td>
                         </tr>
                     </table>
                     
