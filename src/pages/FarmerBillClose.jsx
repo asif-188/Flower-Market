@@ -6,7 +6,7 @@ import { collection, query, where, getDocs, doc, updateDoc, increment, deleteDoc
 import { jsPDF } from 'jspdf';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, loadMsvgEmblemImage } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl, loadMsvgEmblemImage, loadMsvgRightEmblemImage } from '../utils/receiptCanvas';
 
 /* ── Style Tokens (matching Outside Shop & Sales Report layout) ── */
 const INPUT_S = {
@@ -136,7 +136,10 @@ const FarmerBillClose = () => {
 
     const generateFarmerStatementCanvas = async (previewData, tenantData, statementRows, lang) => {
         const isTa = lang === 'ta';
-        const emblemImg = isMsvgTenant(tenantData) ? await loadMsvgEmblemImage() : null;
+        const isMsvg = isMsvgTenant(tenantData);
+        const [emblemImg, rightEmblemImg] = isMsvg
+            ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+            : [null, null];
         const farmerNameLoc = getLocalizedFarmerName(previewData);
         
         const lbl = {
@@ -188,6 +191,15 @@ const FarmerBillClose = () => {
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(emblemImg, PAD + 14, PAD + 10, eW, eH);
+            ctx.restore();
+        }
+        if (rightEmblemImg) {
+            const eH = 62;
+            const eW = eH * (rightEmblemImg.width / rightEmblemImg.height);
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(rightEmblemImg, W - PAD - 14 - eW, PAD + 12, eW, eH);
             ctx.restore();
         }
 
@@ -1100,7 +1112,7 @@ const FarmerBillClose = () => {
                 <body>
                     <div class="bill-box">
                         <div class="header" style="position: relative; ${isMsvgTenant(tenantData) ? 'min-height: 74px;' : ''}">
-                            ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 4px; top: 0; height: 68px; width: auto; object-fit: contain;" />` : ''}
+                            ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 4px; top: 0; height: 68px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 4px; top: 2px; height: 62px; width: auto; object-fit: contain;" />` : ''}
                             ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 11px; font-style: italic;">${l}</div>`).join('')}
                             ${tenantData?.type ? `<div class="title">${tenantData.type}</div>` : ''}
                             ${(() => {
@@ -1666,7 +1678,10 @@ Thank you!`;
                                     {/* Letterhead */}
                                     <div style={{ position: 'relative', textAlign: 'center', marginBottom: '16px', minHeight: isMsvgTenant(tenantData) ? '76px' : undefined }}>
                                         {isMsvgTenant(tenantData) && (
-                                            <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '0', top: '0', height: '70px', width: 'auto', objectFit: 'contain' }} />
+                                            <>
+                                                <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '0', top: '0', height: '70px', width: 'auto', objectFit: 'contain' }} />
+                                                <img src={getMsvgRightEmblemUrl()} alt="" style={{ position: 'absolute', right: '0', top: '2px', height: '64px', width: 'auto', objectFit: 'contain' }} />
+                                            </>
                                         )}
                                         {parseMottoLines(tenantData?.motto).map((l, idx) => (
                                             <p key={idx} style={{ fontSize: '11px', fontStyle: 'italic', color: '#000', margin: '0 0 2px 0' }}>{l}</p>

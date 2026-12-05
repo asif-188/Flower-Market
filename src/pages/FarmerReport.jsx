@@ -8,7 +8,7 @@ import autoTable from 'jspdf-autotable';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, loadMsvgEmblemImage } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl, loadMsvgEmblemImage, loadMsvgRightEmblemImage } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -306,7 +306,10 @@ const FarmerReport = () => {
 
     const generateFarmerReportCanvas = async ({ reportRows, grandTotals, appliedFrom, appliedTo, tenantData, lang }) => {
         const isTa = lang === 'ta';
-        const emblemImg = isMsvgTenant(tenantData) ? await loadMsvgEmblemImage() : null;
+        const isMsvg = isMsvgTenant(tenantData);
+        const [emblemImg, rightEmblemImg] = isMsvg
+            ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
+            : [null, null];
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
 
@@ -343,8 +346,18 @@ const FarmerReport = () => {
             ctx.drawImage(emblemImg, paddingX, 16, eW, eH);
             ctx.restore();
         }
+        if (rightEmblemImg) {
+            const eH = 62;
+            const eW = eH * (rightEmblemImg.width / rightEmblemImg.height);
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(rightEmblemImg, canvasWidth - paddingX - eW, 18, eW, eH);
+            ctx.restore();
+        }
 
         const phoneLeftX = paddingX + (emblemImg ? 48 : 0);
+        const phoneRightX = canvasWidth - paddingX - (rightEmblemImg ? 68 : 0);
         ctx.fillStyle = '#000000';
         ctx.font = 'bold 11px "Noto Sans Tamil", "Latha", Arial, sans-serif';
         if (phones.length === 1) {
@@ -354,7 +367,7 @@ const FarmerReport = () => {
             ctx.textAlign = 'left';
             ctx.fillText(`${cellLbl} : ${phones[0]}`, phoneLeftX, 25);
             ctx.textAlign = 'right';
-            ctx.fillText(`${cellLbl} : ${phones[1]}`, canvasWidth - paddingX, 25);
+            ctx.fillText(`${cellLbl} : ${phones[1]}`, phoneRightX, 25);
         }
 
         if (mottoLines.length > 0) {
@@ -605,7 +618,10 @@ const FarmerReport = () => {
                                 ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                                 <div style="font-size: 15px; font-weight: bold; margin-top: 8px;">${isTa ? 'இறுதி அறிக்கை' : 'Final Report'}</div>
                             </td>
-                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}</td>
+                            <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">
+                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgRightEmblemUrl()}" alt="" style="height: 60px; width: auto; object-fit: contain; display: block; margin-left: auto; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}
+                            </td>
                         </tr>
                     </table>
                     
