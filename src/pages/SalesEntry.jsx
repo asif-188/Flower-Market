@@ -3,7 +3,7 @@ import { Plus, Trash2, Printer, MessageCircle, Pencil, History, Clock } from 'lu
 import { saveSale, updateSaleEntry, subscribeToCollection, deleteSaleEntry, logHistoryAction, savePaymentReminder, db } from '../utils/storage';
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
-import { generateBuyerReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, getTenantEmblems } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect } from '../utils/whatsappHelper';
@@ -736,17 +736,19 @@ const SalesEntry = () => {
                 {(() => {
                     const phones = getShopPhones(settings);
                     const cellLbl = getCellLabel(lang);
-                    const showEmblem = isMsvgTenant(settings);
-                    if (!settings.name && !settings.type && !settings.address && phones.length === 0 && !showEmblem) return null;
+                    const emblems = getTenantEmblems(settings);
+                    const showEmblem = emblems.hasEmblems;
+                    if (!settings.name && !settings.name2 && !settings.type && !settings.address && phones.length === 0 && !showEmblem) return null;
                     return (
                         <div style={{ border: '2px solid #000', padding: showEmblem ? '15px 95px' : '15px', textAlign: 'center', marginBottom: '10px', position: 'relative', minHeight: showEmblem ? '115px' : undefined }}>
                             {showEmblem && (
                                 <>
-                                    <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '95px', width: 'auto', objectFit: 'contain' }} />
-                                    <img src={getMsvgRightEmblemUrl()} alt="" style={{ position: 'absolute', right: '12px', top: '12px', height: '85px', width: 'auto', objectFit: 'contain' }} />
+                                    <img src={emblems.leftUrl} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '95px', width: 'auto', objectFit: 'contain' }} />
+                                    <img src={emblems.rightUrl} alt="" style={{ position: 'absolute', right: '12px', top: '12px', height: '85px', width: 'auto', objectFit: 'contain' }} />
                                 </>
                             )}
                             {settings.name && <h1 style={{ fontSize: '48px', fontWeight: '900', margin: '0 0 5px 0' }}>{settings.name}</h1>}
+                            {settings.name2 && <div style={{ fontSize: '28px', fontWeight: '900', margin: '0 0 5px 0' }}>{settings.name2}</div>}
                             {settings.type && <div style={{ fontSize: '20px', fontWeight: 'bold', textTransform: 'uppercase' }}>{settings.type}</div>}
                             {settings.address && <div style={{ fontSize: '16px' }}>{settings.address}</div>}
                             {phones.length > 0 && (

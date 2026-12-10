@@ -8,7 +8,7 @@ import autoTable from 'jspdf-autotable';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
 import { useTenant } from '../utils/TenantContext';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl, loadMsvgEmblemImage, loadMsvgRightEmblemImage } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, getTenantEmblems, loadTenantEmblemImages } from '../utils/receiptCanvas';
 
 const INPUT_S = {
     width: '100%', padding: '9px 12px', borderRadius: '8px',
@@ -306,10 +306,7 @@ const FarmerReport = () => {
 
     const generateFarmerReportCanvas = async ({ reportRows, grandTotals, appliedFrom, appliedTo, tenantData, lang }) => {
         const isTa = lang === 'ta';
-        const isMsvg = isMsvgTenant(tenantData);
-        const [emblemImg, rightEmblemImg] = isMsvg
-            ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-            : [null, null];
+        const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(tenantData);
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
 
@@ -318,8 +315,9 @@ const FarmerReport = () => {
         const paddingX = 30;
         const canvasWidth = tableWidth + paddingX * 2; // 830px
 
+        const extraHeaderH = tenantData?.name2 ? 18 : 0;
         const rowHeight = 28;
-        const headerHeight = 160;
+        const headerHeight = 160 + extraHeaderH;
         const tableHeaderHeight = 32;
         const totalRows = reportRows.length + 1; // +1 for grand total
         const canvasHeight = headerHeight + tableHeaderHeight + totalRows * rowHeight + 40;
@@ -383,26 +381,33 @@ const FarmerReport = () => {
             ctx.fillText(tenantData.name, canvasWidth / 2, 45);
         }
 
+        if (tenantData?.name2) {
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 15px "Noto Sans Tamil", "Latha", Arial, sans-serif';
+            ctx.fillStyle = '#111827';
+            ctx.fillText(tenantData.name2, canvasWidth / 2, 64);
+        }
+
         if (tenantData?.type) {
             ctx.textAlign = 'center';
             ctx.font = 'bold 12px "Noto Sans Tamil", "Latha", Arial, sans-serif';
             ctx.fillStyle = '#374151';
-            ctx.fillText(tenantData.type, canvasWidth / 2, 63);
+            ctx.fillText(tenantData.type, canvasWidth / 2, 63 + extraHeaderH);
         }
 
         if (tenantData?.address) {
             ctx.textAlign = 'center';
             ctx.font = 'normal 10px "Noto Sans Tamil", "Latha", Arial, sans-serif';
             ctx.fillStyle = '#6b7280';
-            ctx.fillText(tenantData.address, canvasWidth / 2, 78);
+            ctx.fillText(tenantData.address, canvasWidth / 2, 78 + extraHeaderH);
         }
 
         // Divider Line
         ctx.strokeStyle = '#000000';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(paddingX, 90);
-        ctx.lineTo(canvasWidth - paddingX, 90);
+        ctx.moveTo(paddingX, 90 + extraHeaderH);
+        ctx.lineTo(canvasWidth - paddingX, 90 + extraHeaderH);
         ctx.stroke();
 
         // Report Title & Period
@@ -411,13 +416,13 @@ const FarmerReport = () => {
         ctx.textAlign = 'left';
         const displayFrom = appliedFrom.split('-').reverse().join('/');
         const displayTo = appliedTo.split('-').reverse().join('/');
-        ctx.fillText(isTa ? `கால அளவு: ${displayFrom} முதல் ${displayTo}` : `Month of: ${displayFrom} to ${displayTo}`, paddingX, 115);
+        ctx.fillText(isTa ? `கால அளவு: ${displayFrom} முதல் ${displayTo}` : `Month of: ${displayFrom} to ${displayTo}`, paddingX, 115 + extraHeaderH);
 
         ctx.textAlign = 'right';
-        ctx.fillText(isTa ? 'இறுதி அறிக்கை' : 'Final Report', canvasWidth - paddingX, 115);
+        ctx.fillText(isTa ? 'இறுதி அறிக்கை' : 'Final Report', canvasWidth - paddingX, 115 + extraHeaderH);
 
         // Table Headers
-        const startY = 135;
+        const startY = 135 + extraHeaderH;
         const headers = isTa 
             ? ['விவசாயி கோடு', 'விவசாயி பெயர்', 'முன்பணம்', 'கொள்முதல் தொகை', 'வரவு தொகை', 'கமிஷன்', 'நிலுவை தொகை']
             : ['FARMER CODE', 'FARMER NAME', 'ADVANCE', 'PURCHASE AMOUNT', 'CREDIT AMOUNT', 'COMMISSION', 'DEBIT AMOUNT'];
@@ -608,18 +613,19 @@ const FarmerReport = () => {
                     <table class="letterhead">
                         <tr>
                             <td style="width: 25%; font-weight: bold; font-size: 11px; vertical-align: top;">
-                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="height: 64px; width: auto; object-fit: contain; display: block; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const e = getTenantEmblems(tenantData); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="height: 64px; width: auto; object-fit: contain; display: block; margin-bottom: 4px;" />` : ''; })()}
                                 ${(() => { const p = getShopPhones(tenantData); return p.length >= 1 ? `${getCellLabel(lang)} : ${p[0]}` : ''; })()}
                             </td>
                             <td style="width: 50%; text-align: center;">
                                 ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 10px; font-weight: bold; margin-bottom: 2px;">${l}</div>`).join('')}
                                 ${tenantData?.name ? `<div class="shop-title">${tenantData.name}</div>` : ''}
+                                ${tenantData?.name2 ? `<div style="font-size: 16px; font-weight: 800; margin-bottom: 2px;">${tenantData.name2}</div>` : ''}
                                 ${tenantData?.type ? `<div class="shop-subtitle">${tenantData.type}</div>` : ''}
                                 ${tenantData?.address ? `<div class="shop-details">${tenantData.address}</div>` : ''}
                                 <div style="font-size: 15px; font-weight: bold; margin-top: 8px;">${isTa ? 'இறுதி அறிக்கை' : 'Final Report'}</div>
                             </td>
                             <td style="width: 25%; text-align: right; font-weight: bold; font-size: 11px; vertical-align: top;">
-                                ${isMsvgTenant(tenantData) ? `<img src="${getMsvgRightEmblemUrl()}" alt="" style="height: 60px; width: auto; object-fit: contain; display: block; margin-left: auto; margin-bottom: 4px;" />` : ''}
+                                ${(() => { const e = getTenantEmblems(tenantData); return e.hasEmblems ? `<img src="${e.rightUrl}" alt="" style="height: 60px; width: auto; object-fit: contain; display: block; margin-left: auto; margin-bottom: 4px;" />` : ''; })()}
                                 ${(() => { const p = getShopPhones(tenantData); return p.length >= 2 ? `${getCellLabel(lang)} : ${p[1]}` : ''; })()}
                             </td>
                         </tr>

@@ -5,7 +5,7 @@ import { doc, updateDoc, increment } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import { Check, Edit3, Save } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
-import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel, getTenantEmblems } from '../utils/receiptCanvas';
 import * as XLSX from 'xlsx';
 
 const fmt = (n) =>
@@ -310,10 +310,11 @@ const DailyReport = () => {
                 </style>
             </head>
             <body onload="window.print(); window.close();">
-                <div class="header" style="position: relative; ${isMsvgTenant(biz) ? 'min-height: 100px;' : ''}">
-                    ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''}
+                <div class="header" style="position: relative; ${getTenantEmblems(biz).hasEmblems ? 'min-height: 100px;' : ''}">
+                    ${(() => { const e = getTenantEmblems(biz); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${e.rightUrl}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''; })()}
                     ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 14px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                     ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
+                    ${biz.name2 ? `<div style="font-size: 22px; font-weight: 800; margin-bottom: 2px;">${biz.name2}</div>` : ''}
                     ${biz.type ? `<div style="font-size: 16px; font-weight: 700;">${biz.type}</div>` : ''}
                     ${biz.address ? `<div style="font-size: 14px;">${biz.address}</div>` : ''}
                     ${phones.length > 0 ? `

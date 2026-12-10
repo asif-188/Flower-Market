@@ -6,7 +6,7 @@ import { collection, query, where, getDocs, doc, updateDoc, increment, deleteDoc
 import { jsPDF } from 'jspdf';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { LangContext } from '../components/Layout';
-import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl, loadMsvgEmblemImage, loadMsvgRightEmblemImage } from '../utils/receiptCanvas';
+import { getShopPhones, getCellLabel, parseMottoLines, formatWhatsAppShopHeader, getTenantEmblems, loadTenantEmblemImages } from '../utils/receiptCanvas';
 
 /* ── Style Tokens (matching Outside Shop & Sales Report layout) ── */
 const INPUT_S = {
@@ -136,10 +136,7 @@ const FarmerBillClose = () => {
 
     const generateFarmerStatementCanvas = async (previewData, tenantData, statementRows, lang) => {
         const isTa = lang === 'ta';
-        const isMsvg = isMsvgTenant(tenantData);
-        const [emblemImg, rightEmblemImg] = isMsvg
-            ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-            : [null, null];
+        const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(tenantData);
         const farmerNameLoc = getLocalizedFarmerName(previewData);
         
         const lbl = {
@@ -161,12 +158,14 @@ const FarmerBillClose = () => {
             balDue: isTa ? 'நிலுவை தொகை :' : 'BALANCE DUE :'
         };
 
+        const shopName2Str = (tenantData?.name2 || '').trim();
+        const extraName2H = shopName2Str ? 18 : 0;
         const W = 750;
         const PAD = 30;
         const rowH = 32;
         const numRows = statementRows.length;
         const tableH = (numRows + 2) * rowH;
-        const H = 220 + tableH + 160;
+        const H = 220 + extraName2H + tableH + 160;
 
         const DPI = 2;
         const canvas = document.createElement('canvas');
@@ -233,6 +232,12 @@ const FarmerBillClose = () => {
             ctx.font = 'bold 12px Arial, "Noto Sans Tamil", "Latha", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(phoneParts.join('     '), W / 2, y);
+            y += 18;
+        }
+        if (shopName2Str) {
+            ctx.font = 'bold 14px Arial, "Noto Sans Tamil", "Latha", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(shopName2Str, W / 2, y);
             y += 18;
         }
 
@@ -1111,8 +1116,8 @@ const FarmerBillClose = () => {
                 </head>
                 <body>
                     <div class="bill-box">
-                        <div class="header" style="position: relative; ${isMsvgTenant(tenantData) ? 'min-height: 74px;' : ''}">
-                            ${isMsvgTenant(tenantData) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 4px; top: 0; height: 68px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 4px; top: 2px; height: 62px; width: auto; object-fit: contain;" />` : ''}
+                        <div class="header" style="position: relative; ${getTenantEmblems(tenantData).hasEmblems ? 'min-height: 74px;' : ''}">
+                            ${(() => { const e = getTenantEmblems(tenantData); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="position: absolute; left: 4px; top: 0; height: 68px; width: auto; object-fit: contain;" /><img src="${e.rightUrl}" alt="" style="position: absolute; right: 4px; top: 2px; height: 62px; width: auto; object-fit: contain;" />` : ''; })()}
                             ${parseMottoLines(tenantData?.motto).map(l => `<div style="font-size: 11px; font-style: italic;">${l}</div>`).join('')}
                             ${tenantData?.type ? `<div class="title">${tenantData.type}</div>` : ''}
                             ${(() => {
@@ -1124,6 +1129,7 @@ const FarmerBillClose = () => {
                                 if (phones.length >= 2) parts.push(`${cellLbl}: ${phones[1]}`);
                                 return parts.length > 0 ? `<div class="subtitle">${parts.join('&nbsp;&nbsp;&nbsp;&nbsp;')}</div>` : '';
                             })()}
+                            ${tenantData?.name2 ? `<div style="font-size: 13px; font-weight: 800; margin-bottom: 2px;">${tenantData.name2}</div>` : ''}
                             ${tenantData?.address ? `<div class="address">${tenantData.address}</div>` : ''}
                             
                             <div class="info-block">
@@ -1676,11 +1682,14 @@ Thank you!`;
                             <div className="print-area" style={{ padding: '24px', overflowY: 'auto', flex: 1, fontFamily: 'Arial, sans-serif', fontSize: '13px', color: '#000', boxSizing: 'border-box', width: '100%', background: '#f8fafc', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
                                 <div style={{ background: '#fff', border: '1.5px solid #000', width: '100%', maxWidth: '650px', padding: '24px', boxSizing: 'border-box', height: 'fit-content' }}>
                                     {/* Letterhead */}
-                                    <div style={{ position: 'relative', textAlign: 'center', marginBottom: '16px', minHeight: isMsvgTenant(tenantData) ? '76px' : undefined }}>
-                                        {isMsvgTenant(tenantData) && (
+                                    {(() => {
+                                        const emblems = getTenantEmblems(tenantData);
+                                        return (
+                                    <div style={{ position: 'relative', textAlign: 'center', marginBottom: '16px', minHeight: emblems.hasEmblems ? '76px' : undefined }}>
+                                        {emblems.hasEmblems && (
                                             <>
-                                                <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '0', top: '0', height: '70px', width: 'auto', objectFit: 'contain' }} />
-                                                <img src={getMsvgRightEmblemUrl()} alt="" style={{ position: 'absolute', right: '0', top: '2px', height: '64px', width: 'auto', objectFit: 'contain' }} />
+                                                <img src={emblems.leftUrl} alt="" style={{ position: 'absolute', left: '0', top: '0', height: '70px', width: 'auto', objectFit: 'contain' }} />
+                                                <img src={emblems.rightUrl} alt="" style={{ position: 'absolute', right: '0', top: '2px', height: '64px', width: 'auto', objectFit: 'contain' }} />
                                             </>
                                         )}
                                         {parseMottoLines(tenantData?.motto).map((l, idx) => (
@@ -1701,6 +1710,9 @@ Thank you!`;
                                                 </p>
                                             );
                                         })()}
+                                        {tenantData?.name2 && (
+                                            <p style={{ fontSize: '13px', fontWeight: 800, color: '#000', margin: '0 0 4px 0' }}>{tenantData.name2}</p>
+                                        )}
                                         {tenantData?.address && (
                                             <p style={{ fontSize: '11px', color: '#000', margin: 0 }}>{tenantData.address}</p>
                                         )}
@@ -1715,6 +1727,8 @@ Thank you!`;
                                             </div>
                                         </div>
                                     </div>
+                                        );
+                                    })()}
 
                                     {/* Detailed transaction entries */}
                                     <div style={{ overflowX: 'auto' }}>
