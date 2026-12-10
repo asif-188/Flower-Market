@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { fetchCollectionOnce, db } from '../utils/storage';
 import { doc, getDoc } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
-import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
+import { generateBuyerReceiptCanvas, generateLedgerCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, getTenantEmblems } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -323,10 +323,11 @@ const Reports = () => {
             </head>
             <body onload="window.print(); window.close();">
                 <div class="print-wrapper">
-                    <div class="header" style="position: relative; ${isMsvgTenant(bizInfo) ? 'min-height: 110px;' : ''}">
-                        ${isMsvgTenant(bizInfo) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 95px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 6px; top: 4px; height: 85px; width: auto; object-fit: contain;" />` : ''}
+                    <div class="header" style="position: relative; ${getTenantEmblems(bizInfo).hasEmblems ? 'min-height: 110px;' : ''}">
+                        ${(() => { const e = getTenantEmblems(bizInfo); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="position: absolute; left: 6px; top: 0; height: 95px; width: auto; object-fit: contain;" /><img src="${e.rightUrl}" alt="" style="position: absolute; right: 6px; top: 4px; height: 85px; width: auto; object-fit: contain;" />` : ''; })()}
                         ${parseMottoLines(bizInfo.motto).map(line => `<div style="font-size: 18px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                         ${bizInfo.name ? `<div class="shop-name">${bizInfo.name}</div>` : ''}
+                        ${bizInfo.name2 ? `<div style="font-size: 28px; font-weight: 900; margin-bottom: 4px;">${bizInfo.name2}</div>` : ''}
                         ${bizInfo.type ? `<div style="font-size: 22px; font-weight: 800;">${bizInfo.type}</div>` : ''}
                         ${bizInfo.address ? `<div style="font-size: 18px;">${bizInfo.address}</div>` : ''}
                         ${(() => {

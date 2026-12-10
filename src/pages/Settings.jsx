@@ -3,12 +3,13 @@ import { Save, CheckCircle2, Lock, Unlock, ShieldAlert } from 'lucide-react';
 import { useTenant } from '../utils/TenantContext';
 import { db, COLLECTIONS } from '../utils/storage';
 import { doc, setDoc } from 'firebase/firestore';
-import { parseMottoLines, getShopPhones, getCellLabel, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
+import { parseMottoLines, getShopPhones, getCellLabel, getTenantEmblems } from '../utils/receiptCanvas';
 import { LangContext } from '../components/Layout';
 
 const DEFAULTS = {
     motto:   '',
     name:    '',
+    name2:   '',
     type:    '',
     address: '',
     phone1:  '',
@@ -164,11 +165,14 @@ const Settings = () => {
             </div>
 
             {/* Preview box — letterhead style */}
-            <div style={{ position: 'relative', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: isMsvgTenant({ ...form, tenantId }) ? '16px 64px' : '16px 20px', marginBottom: '24px', textAlign: 'center', fontFamily: 'serif', minHeight: isMsvgTenant({ ...form, tenantId }) ? '88px' : undefined }}>
-                {isMsvgTenant({ ...form, tenantId }) && (
+            {(() => {
+                const emblems = getTenantEmblems({ ...form, tenantId });
+                return (
+            <div style={{ position: 'relative', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: emblems.hasEmblems ? '16px 64px' : '16px 20px', marginBottom: '24px', textAlign: 'center', fontFamily: 'serif', minHeight: emblems.hasEmblems ? '88px' : undefined }}>
+                {emblems.hasEmblems && (
                     <>
-                        <img src={getMsvgEmblemUrl()} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '66px', width: 'auto', objectFit: 'contain' }} />
-                        <img src={getMsvgRightEmblemUrl()} alt="" style={{ position: 'absolute', right: '12px', top: '12px', height: '60px', width: 'auto', objectFit: 'contain' }} />
+                        <img src={emblems.leftUrl} alt="" style={{ position: 'absolute', left: '12px', top: '10px', height: '66px', width: 'auto', objectFit: 'contain' }} />
+                        <img src={emblems.rightUrl} alt="" style={{ position: 'absolute', right: '12px', top: '12px', height: '60px', width: 'auto', objectFit: 'contain' }} />
                     </>
                 )}
                 {(() => {
@@ -192,19 +196,23 @@ const Settings = () => {
                                 </div>
                             )}
                             {form.name && <div style={{ fontSize: '22px', fontWeight: 900, color: '#111827', letterSpacing: '1px' }}>{form.name}</div>}
+                            {form.name2 && <div style={{ fontSize: '18px', fontWeight: 800, color: '#111827', letterSpacing: '0.5px', marginTop: '2px' }}>{form.name2}</div>}
                             {form.type && <div style={{ fontSize: '12px', color: '#374151', marginTop: '2px' }}>{form.type}</div>}
                             {form.address && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{form.address}</div>}
-                            {!form.name && !form.type && !form.address && phones.length === 0 && mottoLines.length === 0 && (
+                            {!form.name && !form.name2 && !form.type && !form.address && phones.length === 0 && mottoLines.length === 0 && (
                                 <div style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic' }}>Shop header preview will appear here</div>
                             )}
                         </>
                     );
                 })()}
             </div>
+                );
+            })()}
 
             <form onSubmit={handleSave}>
                 {textareaField('motto', 'Blessing / Motto (top center - supports 2 or more lines)', 'Enter blessing / motto (optional)')}
                 {field('name',    'Shop Name (large bold)',         'Enter shop name')}
+                {field('name2',   'Sub Header / Shop Name 2 (large bold)', 'Enter second header under shop name (optional)')}
                 {field('type',    'Business Type',                  'Enter business type')}
                 {field('address', 'Address',                        'Enter shop address')}
 

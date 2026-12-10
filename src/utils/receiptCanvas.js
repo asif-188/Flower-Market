@@ -42,23 +42,55 @@ export function formatShopPhonesLine(bizInfo = {}, lang = 'en', separator = '  |
 
 export function formatWhatsAppShopHeader(bizInfo = {}, lang = 'en') {
     const name = String(bizInfo?.name || '').trim();
+    const name2 = String(bizInfo?.name2 || '').trim();
     const phonesLine = formatShopPhonesLine(bizInfo, lang, '  |  ');
     const lines = [];
     if (name) lines.push(`🌹 *${name}* 🌹`);
+    if (name2) lines.push(`*${name2}*`);
     if (phonesLine) lines.push(`📞 ${phonesLine}`);
     return lines.length > 0 ? lines.join('\n') + '\n' : '';
 }
 
-export function isMsvgTenant(bizInfo = {}) {
-    const tid = String(
+function getResolvedTenantId(bizInfo = {}) {
+    return String(
         bizInfo?.tenantId ||
         bizInfo?.username ||
         (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('fm_tenantId') : '') ||
         (typeof localStorage !== 'undefined' ? localStorage.getItem('fm_tenantId') : '') ||
         ''
     ).trim().toLowerCase();
+}
+
+export function isPrpTenant(bizInfo = {}) {
+    const tid = getResolvedTenantId(bizInfo);
+    const shopName = String(bizInfo?.name || bizInfo?.shopName || '').trim().toLowerCase();
+    return tid === 'prp' || tid.startsWith('prp_') || tid.startsWith('prp.') || /^prp(\b|\s|$)/i.test(shopName);
+}
+
+export function isMsvgTenant(bizInfo = {}) {
+    if (isPrpTenant(bizInfo)) return false;
+    const tid = getResolvedTenantId(bizInfo);
     const shopName = String(bizInfo?.name || bizInfo?.shopName || '').trim().toLowerCase();
     return tid === 'msvg' || tid.startsWith('msvg_') || shopName === 'msvg';
+}
+
+export function getTenantEmblems(bizInfo = {}) {
+    const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : '';
+    if (isPrpTenant(bizInfo)) {
+        return {
+            hasEmblems: true,
+            leftUrl: `${origin}/prp-emblem.png?v=1`,
+            rightUrl: `${origin}/prp-right-emblem.png?v=1`,
+        };
+    }
+    if (isMsvgTenant(bizInfo)) {
+        return {
+            hasEmblems: true,
+            leftUrl: `${origin}/msvg-emblem.png?v=3`,
+            rightUrl: `${origin}/msvg-right-emblem.png?v=1`,
+        };
+    }
+    return { hasEmblems: false, leftUrl: '', rightUrl: '' };
 }
 
 export function getMsvgEmblemUrl() {
@@ -90,6 +122,15 @@ function loadImageCached(cacheKey, url) {
         });
     }
     return loadImageCached[cacheKey];
+}
+
+export async function loadTenantEmblemImages(bizInfo = {}) {
+    const { hasEmblems, leftUrl, rightUrl } = getTenantEmblems(bizInfo);
+    if (!hasEmblems) return [null, null];
+    return Promise.all([
+        loadImageCached(`left:${leftUrl}`, leftUrl),
+        loadImageCached(`right:${rightUrl}`, rightUrl),
+    ]);
 }
 
 export function loadMsvgEmblemImage() {
@@ -161,6 +202,7 @@ export async function generateBuyerReceiptCanvas({
 
     const motto   = String(bizInfo?.motto || '').trim();
     const name    = String(bizInfo?.name || '').trim();
+    const name2   = String(bizInfo?.name2 || '').trim();
     const type    = String(bizInfo?.type || '').trim();
     const address = String(bizInfo?.address || '').trim();
     const phones  = getShopPhones(bizInfo);
@@ -178,15 +220,13 @@ export async function generateBuyerReceiptCanvas({
     const mottoLines = motto ? parseMottoLines(motto) : [];
     const mottoH = mottoLines.length > 0 ? (mottoLines.length * 30 + 10) : 0;
 
-    const isMsvg = isMsvgTenant(bizInfo);
-    const [emblemImg, rightEmblemImg] = isMsvg
-        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-        : [null, null];
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
+    const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(bizInfo);
+    const hasShopBox = Boolean(name || name2 || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
         if (name) boxH += 85;
+        if (name2) boxH += 44;
         if (type) boxH += 36;
         if (address) boxH += 30;
         if (phones.length > 0) boxH += 34;
@@ -271,6 +311,14 @@ export async function generateBuyerReceiptCanvas({
             ctx.textBaseline = 'middle';
             ctx.fillText(name, W/2, curY + 40, textMaxW);
             curY += 85;
+        }
+        if (name2) {
+            ctx.font = '800 32px serif';
+            ctx.fillStyle = '#000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(name2, W/2, curY + 18, textMaxW);
+            curY += 44;
         }
         if (type) {
             drawText(type, W/2, curY + 14, { size: 26, weight: '700', align: 'center', maxWidth: textMaxW });
@@ -467,25 +515,24 @@ export async function generateLedgerCanvas({
 
     const motto   = String(bizInfo?.motto || '').trim();
     const name    = String(bizInfo?.name || '').trim();
+    const name2   = String(bizInfo?.name2 || '').trim();
     const type    = String(bizInfo?.type || '').trim();
     const address = String(bizInfo?.address || '').trim();
     const phones  = getShopPhones(bizInfo);
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
-    const isMsvg = isMsvgTenant(bizInfo);
-    const [emblemImg, rightEmblemImg] = isMsvg
-        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-        : [null, null];
+    const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(bizInfo);
 
     // Compute exact header height so single-page & multi-page layouts align cleanly
     let headerStartOffset = 30;
     if (mottoLines.length > 0) headerStartOffset += mottoLines.length * 26 + 8;
     if (name) headerStartOffset += 45;
+    if (name2) headerStartOffset += 34;
     if (type) headerStartOffset += 28;
     if (address) headerStartOffset += 32;
     if (emblemImg) headerStartOffset = Math.max(headerStartOffset, 145);
     if (phones.length > 0) headerStartOffset += 18 + 22 + 24;
-    else if (name || type || address || emblemImg) headerStartOffset += 16;
+    else if (name || name2 || type || address || emblemImg) headerStartOffset += 16;
     headerStartOffset += 40 + 28; // statementTitle + customerNo/date row
 
     const fmtNum = (n, dec = 0) =>
@@ -680,6 +727,10 @@ export async function generateLedgerCanvas({
                         drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: ledgerTextMaxW });
                         y += 45;
                     }
+                    if (name2) {
+                        drawText(name2, W/2, y, { size: 30, weight: '800', align: 'center', maxWidth: ledgerTextMaxW });
+                        y += 34;
+                    }
                     if (type) {
                         drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
                         y += 28;
@@ -703,7 +754,7 @@ export async function generateLedgerCanvas({
                         y += 22;
                         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
                         y += 24;
-                    } else if (name || type || address || emblemImg) {
+                    } else if (name || name2 || type || address || emblemImg) {
                         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
                         y += 16;
                     }
@@ -886,6 +937,10 @@ export async function generateLedgerCanvas({
         drawText(name, W/2, y, { size: 48, weight: '900', align: 'center', maxWidth: ledgerTextMaxW });
         y += 45;
     }
+    if (name2) {
+        drawText(name2, W/2, y, { size: 30, weight: '800', align: 'center', maxWidth: ledgerTextMaxW });
+        y += 34;
+    }
     if (type) {
         drawText(type, W/2, y, { size: 24, weight: '700', align: 'center', maxWidth: ledgerTextMaxW });
         y += 28;
@@ -909,7 +964,7 @@ export async function generateLedgerCanvas({
         y += 22;
         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
         y += 24;
-    } else if (name || type || address || emblemImg) {
+    } else if (name || name2 || type || address || emblemImg) {
         ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
         y += 16;
     }
@@ -1063,21 +1118,20 @@ export async function generatePaymentReceiptCanvas({
 
     const motto = String(bizInfo?.motto || '').trim();
     const name = String(bizInfo?.name || '').trim();
+    const name2 = String(bizInfo?.name2 || '').trim();
     const type = String(bizInfo?.type || '').trim();
     const address = String(bizInfo?.address || '').trim();
     const phones = getShopPhones(bizInfo);
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const isMsvg = isMsvgTenant(bizInfo);
-    const [emblemImg, rightEmblemImg] = isMsvg
-        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-        : [null, null];
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
+    const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(bizInfo);
+    const hasShopBox = Boolean(name || name2 || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
         if (name) boxH += 62;
+        if (name2) boxH += 38;
         if (type) boxH += 34;
         if (address) boxH += 28;
         if (phones.length > 0) boxH += 30;
@@ -1132,6 +1186,10 @@ export async function generatePaymentReceiptCanvas({
         if (name) {
             drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });
             curY += 62;
+        }
+        if (name2) {
+            drawText(name2, W/2, curY + 16, { size: 28, weight: '800', align: 'center', maxWidth: boxTextMaxW });
+            curY += 38;
         }
         if (type) {
             drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: boxTextMaxW });
@@ -1205,21 +1263,20 @@ export async function generatePurchaseReceiptCanvas({
 
     const motto = String(bizInfo?.motto || '').trim();
     const name = String(bizInfo?.name || '').trim();
+    const name2 = String(bizInfo?.name2 || '').trim();
     const type = String(bizInfo?.type || '').trim();
     const address = String(bizInfo?.address || '').trim();
     const phones = getShopPhones(bizInfo);
     const cellLbl = getCellLabel(lang);
     const mottoLines = motto ? parseMottoLines(motto) : [];
 
-    const isMsvg = isMsvgTenant(bizInfo);
-    const [emblemImg, rightEmblemImg] = isMsvg
-        ? await Promise.all([loadMsvgEmblemImage(), loadMsvgRightEmblemImage()])
-        : [null, null];
-    const hasShopBox = Boolean(name || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
+    const [emblemImg, rightEmblemImg] = await loadTenantEmblemImages(bizInfo);
+    const hasShopBox = Boolean(name || name2 || type || address || phones.length > 0 || emblemImg || rightEmblemImg);
     let boxH = 0;
     if (hasShopBox) {
         boxH = 20;
         if (name) boxH += 62;
+        if (name2) boxH += 38;
         if (type) boxH += 34;
         if (address) boxH += 28;
         if (phones.length > 0) boxH += 30;
@@ -1275,6 +1332,10 @@ export async function generatePurchaseReceiptCanvas({
         if (name) {
             drawText(name, W/2, curY + 28, { size: 48, weight: '900', align: 'center', maxWidth: boxTextMaxW });
             curY += 62;
+        }
+        if (name2) {
+            drawText(name2, W/2, curY + 16, { size: 28, weight: '800', align: 'center', maxWidth: boxTextMaxW });
+            curY += 38;
         }
         if (type) {
             drawText(type, W/2, curY + 14, { size: 22, weight: '700', align: 'center', maxWidth: boxTextMaxW });

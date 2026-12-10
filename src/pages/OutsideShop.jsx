@@ -4,7 +4,7 @@ import { db, subscribeToCollection, saveOutsidePurchase, saveVendor, deleteVendo
 import { doc, updateDoc, increment, serverTimestamp, deleteDoc, collection, addDoc, getDoc, deleteField } from 'firebase/firestore';
 import { LangContext } from '../components/Layout';
 import * as XLSX from 'xlsx';
-import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, isMsvgTenant, getMsvgEmblemUrl, getMsvgRightEmblemUrl } from '../utils/receiptCanvas';
+import { generateLedgerCanvas, generatePaymentReceiptCanvas, generatePurchaseReceiptCanvas, parseMottoLines, getShopPhones, getCellLabel, formatWhatsAppShopHeader, getTenantEmblems } from '../utils/receiptCanvas';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { useTenant } from '../utils/TenantContext';
 import { openWhatsAppDirect, formatDateDDMMYYYY } from '../utils/whatsappHelper';
@@ -1206,10 +1206,11 @@ const OutsideShop = () => {
             <div class="bill-page ${isTwelve ? 'twelve' : ''}">
                 <div class="box">
                     <div class="header" style="position: relative; margin-bottom: ${isTwelve ? '5px' : '10px'};">
-                        ${isMsvgTenant(bizInfo) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 2px; top: 0; height: ${isTwelve ? '24px' : '32px'}; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 2px; top: 0; height: ${isTwelve ? '22px' : '30px'}; width: auto; object-fit: contain;" />` : ''}
+                        ${(() => { const e = getTenantEmblems(bizInfo); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="position: absolute; left: 2px; top: 0; height: ${isTwelve ? '24px' : '32px'}; width: auto; object-fit: contain;" /><img src="${e.rightUrl}" alt="" style="position: absolute; right: 2px; top: 0; height: ${isTwelve ? '22px' : '30px'}; width: auto; object-fit: contain;" />` : ''; })()}
                         <h1 style="margin:0; font-size: ${isTwelve ? '11px' : '14px'};">${lang === 'ta' ? 'வெளிக்கடை கொள்முதல் பில்' : 'OUTSIDE PURCHASE BILL'}</h1>
                         ${parseMottoLines(bizInfo.motto).map(line => `<p style="margin:0; font-size: ${isTwelve ? '8px' : '10px'}; font-style: italic; opacity: 0.8;">${line}</p>`).join('')}
                         ${bizInfo.name ? `<p style="margin:1px 0; font-size: ${isTwelve ? '9px' : '11px'}; font-weight: 900;">${bizInfo.name}</p>` : ''}
+                        ${bizInfo.name2 ? `<p style="margin:1px 0; font-size: ${isTwelve ? '8px' : '10px'}; font-weight: 800;">${bizInfo.name2}</p>` : ''}
                         ${(() => { const p = getShopPhones(bizInfo); return p.length > 0 ? `<p style="margin:0; font-size: ${isTwelve ? '7px' : '9px'}; font-weight: 700;">${p.map(n => `${getCellLabel(lang)} : ${n}`).join(' | ')}</p>` : ''; })()}
                     </div>
                     <div class="line" style="font-size: ${isTwelve ? '9px' : '11px'}; margin-bottom: ${isTwelve ? '4px' : '8px'};">${lang === 'ta' ? 'விற்பனையாளர்:' : 'VENDOR:'} <span class="field"></span></div>
@@ -2678,10 +2679,11 @@ const OutsideShop = () => {
                     </style>
                 </head>
                 <body onload="window.print(); window.close();">
-                    <div class="header" style="position: relative; ${isMsvgTenant(biz) ? 'min-height: 95px;' : ''}">
-                        ${isMsvgTenant(biz) ? `<img src="${getMsvgEmblemUrl()}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${getMsvgRightEmblemUrl()}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''}
+                    <div class="header" style="position: relative; ${getTenantEmblems(biz).hasEmblems ? 'min-height: 95px;' : ''}">
+                        ${(() => { const e = getTenantEmblems(biz); return e.hasEmblems ? `<img src="${e.leftUrl}" alt="" style="position: absolute; left: 6px; top: 0; height: 85px; width: auto; object-fit: contain;" /><img src="${e.rightUrl}" alt="" style="position: absolute; right: 6px; top: 4px; height: 78px; width: auto; object-fit: contain;" />` : ''; })()}
                         ${parseMottoLines(biz.motto).map(line => `<div style="font-size: 12px; font-style: italic; margin-bottom: 2px;">${line}</div>`).join('')}
                         ${biz.name ? `<div class="shop-name">${biz.name}</div>` : ''}
+                        ${biz.name2 ? `<div style="font-size: 18px; font-weight: 800;">${biz.name2}</div>` : ''}
                         ${biz.type ? `<div style="font-size: 14px; font-weight: 600; color: #475569;">${biz.type}</div>` : ''}
                         ${biz.address ? `<div style="font-size: 12px; color: #64748b;">${biz.address}</div>` : ''}
                         ${phones.length > 0 ? `<div style="font-size: 12px; margin-top: 5px; color: #64748b;">${phones.map(p => `${cellLbl}: ${p}`).join(' | ')}</div>` : ''}
